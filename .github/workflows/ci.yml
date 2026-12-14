@@ -27,4 +27,6 @@ jobs:
       - name: Tests
         run: npm test
       - name: Build plugin
-        run: npx starlight pack --release -o dist
+        run: |
+          mkdir -p dist
+          npx starlight pack --release -o dist
