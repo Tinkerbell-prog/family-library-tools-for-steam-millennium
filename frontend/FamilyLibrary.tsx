@@ -7,10 +7,6 @@ import {
 	type DialogButtonProps,
 	Dropdown,
 	Focusable,
-	Menu,
-	MenuItem,
-	MenuSeparator,
-	showContextMenu,
 	Spinner,
 	TextField,
 	type TextFieldProps,
@@ -91,51 +87,6 @@ function TextLink({ onActivate, className, children }: { onActivate: () => void;
 	);
 }
 
-// The "Owned by" checklist, shown in Steam's context menu. It keeps its own copy of the
-// selection so its check marks stay right while the menu is open.
-function OwnerMenu({
-	memberOrder,
-	members,
-	counts,
-	initial,
-	onChange,
-}: {
-	memberOrder: string[];
-	members: Record<string, string>;
-	counts: Record<string, number>;
-	initial: Set<string> | null;
-	onChange: (sel: Set<string> | null) => void;
-}) {
-	const [sel, setSel] = useState(initial);
-	const update = (next: Set<string> | null) => {
-		const value = next && next.size === memberOrder.length ? null : next;
-		setSel(value);
-		onChange(value);
-	};
-	const toggle = (id: string) => {
-		const next = new Set(sel ?? memberOrder);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		update(next);
-	};
-	return (
-		<Menu label="Show games owned by">
-			<MenuItem onSelected={() => update(null)}>Select all</MenuItem>
-			<MenuItem onSelected={() => update(new Set())}>Clear</MenuItem>
-			<MenuSeparator />
-			{memberOrder.map((id) => (
-				<MenuItem key={id} onSelected={() => toggle(id)}>
-					<span className="flt-owner-item">
-						<span className="flt-owner-mark">{!sel || sel.has(id) ? '✓' : ''}</span>
-						<span>{members[id] || id}</span>
-						<span className="flt-owner-n">{counts[id] || 0}</span>
-					</span>
-				</MenuItem>
-			))}
-		</Menu>
-	);
-}
-
 // onBack is set when the view is shown as a page in the Steam window rather than a pop-out.
 // initialQuery pre-fills the search (from the game right-click menu) and shows every copy count.
 export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => void; initialQuery?: string } = {}) {
@@ -148,6 +99,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 	const [ownerSel, setOwnerSel] = useState<Set<string> | null>(null);
 	const [sortKey, setSortKey] = useState<SortKey>('copies');
 	const [sortDir, setSortDir] = useState<1 | -1>(-1);
+	const [ownersOpen, setOwnersOpen] = useState(false);
 	const [sizeOn, setSizeOn] = useState(false);
 	const [sizeMax, setSizeMax] = useState('5');
 	const [allowUnknown, setAllowUnknown] = useState(false);
@@ -160,8 +112,8 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 	const [, setSizeVersion] = useState(0); // bump to re-render after size lookups
 	const [supportNote, setSupportNote] = useState<'header' | 'footer' | null>(null);
 	const supportTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	const ownerHeaderRef = useRef<HTMLDivElement>(null);
 	const unmounted = useRef(false);
+	const ownersRef = useRef<HTMLDivElement>(null);
 
 	const refreshSizes = () => setSizeVersion((v) => v + 1);
 
@@ -281,6 +233,25 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
+	// Close the owner popup on a click outside it or Escape (in whichever window this renders).
+	useEffect(() => {
+		if (!ownersOpen) return undefined;
+		const doc = ownersRef.current?.ownerDocument;
+		if (!doc) return undefined;
+		const onDown = (e: MouseEvent) => {
+			if (!ownersRef.current?.contains(e.target as Node)) setOwnersOpen(false);
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') setOwnersOpen(false);
+		};
+		doc.addEventListener('mousedown', onDown);
+		doc.addEventListener('keydown', onKey);
+		return () => {
+			doc.removeEventListener('mousedown', onDown);
+			doc.removeEventListener('keydown', onKey);
+		};
+	}, [ownersOpen]);
+
 	// ------------------------------------------------------------------ derived
 	const filters = { mode, n, query, ownerIds: ownerSel };
 	const shown: FamilyApp[] = lib ? filterApps(lib.apps, filters) : [];
@@ -306,12 +277,12 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		}
 	}
 
-	function openOwnerMenu() {
+	function toggleOwner(id: string, on: boolean) {
 		if (!lib) return;
-		showContextMenu(
-			<OwnerMenu memberOrder={memberOrder} members={lib.members} counts={counts} initial={ownerSel} onChange={setOwnerSel} />,
-			ownerHeaderRef.current ?? undefined,
-		);
+		const next = new Set(ownerSel ?? lib.memberIds);
+		if (on) next.add(id);
+		else next.delete(id);
+		setOwnerSel(next.size === lib.memberIds.length ? null : next);
 	}
 
 	async function loadSizesForShown() {
@@ -634,10 +605,31 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 									{sortHeader('copies', 'num')}
 									{sortHeader('size', 'size')}
 									<th className="owners-th">
-										<div ref={ownerHeaderRef}>
-											<TextLink className={`th-link menu-link${ownerSel ? ' filtered' : ''}`} onActivate={openOwnerMenu}>
+										<div className="owners-anchor" ref={ownersRef}>
+											<TextLink
+												className={`th-link menu-link${ownerSel ? ' filtered' : ''}${ownersOpen ? ' open' : ''}`}
+												onActivate={() => setOwnersOpen((o) => !o)}
+											>
 												{ownerSel ? `Owned by (${ownerSel.size} of ${lib.memberIds.length})` : 'Owned by'}
 											</TextLink>
+											{ownersOpen && (
+												<Focusable className="owners-pop" flow-children="column" onCancelButton={() => setOwnersOpen(false)}>
+													<div className="owners-title">Show games owned by</div>
+													<Focusable className="owners-actions" flow-children="row">
+														<Button onClick={() => setOwnerSel(null)}>Select all</Button>
+														<Button onClick={() => setOwnerSel(new Set())}>Clear</Button>
+													</Focusable>
+													<Focusable className="owners-grid" flow-children="column">
+														{memberOrder.map((id) => (
+															<span key={id} className="check owner">
+																<Toggle value={!ownerSel || ownerSel.has(id)} onChange={(on) => toggleOwner(id, on)} />
+																<span>{lib.members[id] || id}</span>
+																<span className="muted">{counts[id] || 0}</span>
+															</span>
+														))}
+													</Focusable>
+												</Focusable>
+											)}
 										</div>
 									</th>
 								</tr>

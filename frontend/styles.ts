@@ -82,10 +82,19 @@ export const STYLES = `
 .flt .size { width:90px; }
 .flt td.size { color:var(--muted); white-space:nowrap; }
 .flt .owners-th { width:30%; }
-/* The owner checklist renders in Steam's context menu, outside .flt. */
-.flt-owner-item { display:flex; align-items:center; gap:8px; min-width:200px; }
-.flt-owner-mark { width:14px; flex:none; }
-.flt-owner-n { margin-left:auto; padding-left:16px; opacity:.6; font-size:12px; }
+.flt .menu-link.open::after { content:" \\25B4"; }
+.flt .owners-anchor { position:relative; }
+/* The owner checklist drops down from its column header and stays open while switches change. */
+.flt .owners-pop { position:absolute; right:0; top:calc(100% + 8px); z-index:10; width:max-content; min-width:240px;
+  background:var(--bg-deep); border:1px solid var(--line); border-radius:8px; padding:12px 14px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5); font-weight:400; }
+.flt .owners-title { color:var(--muted); font-size:12px; margin-bottom:8px; }
+.flt .owners-actions { display:flex; gap:8px; margin-bottom:12px; }
+.flt .owners-grid { display:grid; grid-template-columns:auto max-content max-content; gap:10px 12px;
+  align-items:center; justify-content:start; }
+.flt .owners-grid .owner { display:contents; }
+.flt .owners-grid .owner > span { white-space:nowrap; }
+.flt .owners-grid .owner .muted { font-size:12px; text-align:right; padding-left:12px; }
 `;
 
 // Styles for the panel in Millennium's plugin menu, which renders outside the page above.
