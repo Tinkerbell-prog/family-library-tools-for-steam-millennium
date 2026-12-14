@@ -50,7 +50,12 @@ login never leaves Steam's own domains.
   to 30 days. Sizes are public store data and nothing about your account is saved, but the list of
   games does reflect your family's library. **Clear saved sizes** on the Family Library page
   deletes them.
+- **Settings:** the two background options, and the time you last cleared saved sizes, are saved
+  in Millennium's own config file.
 - **What is written to disk:** only the CSV export, and only when you click **Export CSV**.
+- **Background loading:** off unless you turn it on (see below). When on, the plugin uses your
+  Steam session shortly after Steam starts, without you opening the page. It still talks only to
+  Steam, and the library it loads stays in memory until Steam closes.
 
 ## How it works and known limits
 
@@ -64,6 +69,13 @@ login never leaves Steam's own domains.
 - Install sizes come from each game's listed storage requirement, because the family API has no
   size data. They are estimates, and some games list none. Steam allows roughly 200 lookups per
   5 minutes, so lookups are spaced 1.6 s apart and cached for 30 days.
+- Two optional background features live in the plugin's panel in the Millennium plugin menu
+  (choose **Family Library Tools**). Both are off by default:
+  - **Load my family library when Steam starts**, so the Family Library page opens instantly. The
+    library is kept in memory only and cleared when Steam closes. **Refresh** on the page reloads it.
+  - **Look up install sizes in the background.** Needs the library option. About a minute after
+    Steam starts, missing sizes are looked up at about 10 a minute, most copies first, until every
+    game is cached. It pauses while the page is loading sizes or picking a game.
 - If your login has expired, open the **Store** tab in Steam once so it refreshes, then try again.
 - If the session can't be read automatically, the page lets you paste your `steamLoginSecure`
   cookie instead. The pasted value is kept in memory only and never stored.

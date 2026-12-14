@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadSizeCache, sizeCacheSaver, clearSizeCache } from '../frontend/size-cache.ts';
+import { loadSizeCache, sizeCacheSaver, clearSizeCache, dropClearedSizes } from '../frontend/size-cache.ts';
 
 function memoryStore(initial = {}) {
   const data = { ...initial };
@@ -47,4 +47,10 @@ test('clearing removes saved sizes, and a closed saver never writes them back', 
   save({ 30: { gb: 3, t: 3 } }); // a lookup that finishes after clearing
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(loadSizeCache(store), {});
+});
+
+test('sizes looked up before the last clear are left out', () => {
+  const entries = { 10: { gb: 1, t: 100 }, 20: { gb: 2, t: 200 }, 30: { gb: 3, t: 300 } };
+  assert.deepEqual(dropClearedSizes(entries, 200), { 30: { gb: 3, t: 300 } });
+  assert.deepEqual(dropClearedSizes(entries, 0), entries);
 });

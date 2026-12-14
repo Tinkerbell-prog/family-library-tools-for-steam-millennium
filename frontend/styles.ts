@@ -53,6 +53,7 @@ export const STYLES = `
 .flt .owners { color:var(--muted); overflow-wrap:anywhere; }
 .flt .status { padding:60px 20px; text-align:center; color:var(--muted); font-size:15px; }
 .flt .status .btn { margin:16px 6px 0; }
+.flt .status .tip { margin:24px auto 0; max-width:520px; font-size:13px; }
 .flt .err { color:#ff8b8b; }
 .flt .panel { max-width:700px; margin:40px auto; background:var(--bg-deep); border:1px solid var(--line); border-radius:8px;
   padding:24px; line-height:1.55; }

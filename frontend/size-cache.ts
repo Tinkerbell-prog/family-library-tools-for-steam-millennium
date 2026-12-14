@@ -57,3 +57,14 @@ export function clearSizeCache(store: Storage | null = storage()) {
 		/* nothing to clear */
 	}
 }
+
+/**
+ * Leave out sizes looked up before the last Clear saved sizes. Clearing localStorage can be
+ * lost if Steam quits right after, so the time of the clear is saved elsewhere and applied here.
+ */
+export function dropClearedSizes(entries: SizeEntries, clearedAt: number): SizeEntries {
+	if (!(clearedAt > 0)) return entries;
+	const out: SizeEntries = {};
+	for (const [id, e] of Object.entries(entries)) if (e && typeof e.t === 'number' && e.t > clearedAt) out[id] = e;
+	return out;
+}

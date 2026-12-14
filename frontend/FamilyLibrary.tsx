@@ -2,13 +2,13 @@
 // UI and Steam-client glue only. All Steam logic lives in ./core, shared with the browser extension.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-	parseLoginValue, createFamilyClient, createSizeService,
+	parseLoginValue,
 	ApiError, RateLimitedError, NotInFamilyError,
 	filterApps, sortApps, copySummary, ownerCounts, pickRandomApp, toCsv, formatSize, sizePrefetchOrder,
 } from './core/index.js';
-import { createBackendAdapter } from './steam-http';
 import { findClientSession, type Session } from './session';
-import { loadSizeCache, sizeCacheSaver, clearSizeCache } from './size-cache';
+import { background, clearSavedSizes, family, sizes } from './shared';
+import { getSettings } from './settings';
 import { openExternal, openFolder, openStorePage, runGame } from './steam-links';
 import { PLUGIN_VERSION, SUPPORT_TEXT, SUPPORT_URL } from './config';
 import { STYLES } from './styles';
@@ -25,27 +25,10 @@ type Mode = 'gte' | 'eq' | 'lte';
 type SortKey = 'copies' | 'name' | 'size';
 type Action = { label: string; primary?: boolean; onClick: () => void };
 type View =
-	| { kind: 'status'; message: string; error?: boolean; actions?: Action[] }
+	| { kind: 'status'; message: string; error?: boolean; actions?: Action[]; tip?: boolean }
 	| { kind: 'paste'; error?: string }
 	| { kind: 'library' };
 type PickState = { kind: 'msg'; text: string } | { kind: 'app'; app: FamilyApp } | null;
-
-const http = createBackendAdapter((url) => backend.steam_get(url));
-const family = createFamilyClient(http);
-// One size service for the whole session, so the throttle is shared and the cache persists.
-// It is only replaced when the user clears saved sizes.
-let saveSizes = sizeCacheSaver();
-let sizes = createSizeService({ http, initial: loadSizeCache(), onChange: saveSizes });
-
-/** Forget every saved size and start over. Returns how many were saved. */
-function clearSavedSizes(): number {
-	const count = Object.keys(sizes.entries()).length;
-	saveSizes.close();
-	clearSizeCache();
-	saveSizes = sizeCacheSaver();
-	sizes = createSizeService({ http, onChange: saveSizes });
-	return count;
-}
 
 const PROGRESS: Record<string, string> = {
 	family: 'Finding your Steam Family...',
@@ -98,6 +81,22 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 
 	const refreshSizes = () => setSizeVersion((v) => v + 1);
 
+	// Show sizes the background finds while this page is open, a couple of seconds at a time.
+	useEffect(() => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const off = background.onSize(() => {
+			if (timer !== undefined) return;
+			timer = setTimeout(() => {
+				timer = undefined;
+				refreshSizes();
+			}, 2000);
+		});
+		return () => {
+			off();
+			clearTimeout(timer);
+		};
+	}, []);
+
 	// Some desktops (KDE and other Wayland desktops) open the page in a background tab without
 	// raising the browser, so confirm the click next to the link that was used.
 	const openSupport = (where: 'header' | 'footer') => {
@@ -121,8 +120,10 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		);
 
 	// ------------------------------------------------------------------ loading
-	const start = useCallback(async (session?: Session | null) => {
+	// fresh: skip the library loaded in the background (the Refresh button)
+	const start = useCallback(async (session?: Session | null, { fresh = false } = {}) => {
 		let s = session ?? pasted;
+		const fromClient = !s;
 		if (!s) {
 			setView({ kind: 'status', message: 'Reading your Steam session...' });
 			const found = await findClientSession();
@@ -147,9 +148,18 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		}
 
 		try {
-			const data = (await family.loadLibrary(s, {
-				onProgress: (step: string) => setView({ kind: 'status', message: PROGRESS[step] || 'Loading...' }),
-			})) as FamilyLibraryData;
+			// A pasted session may be another account, so only the client's own login uses the
+			// library loaded in the background, and only that one is kept for it.
+			const { backgroundLibrary } = getSettings();
+			const keep = fromClient && backgroundLibrary;
+			const cached = keep && !fresh ? (background.library(s.steamid) as FamilyLibraryData | null) : null;
+			const tip = fromClient && !backgroundLibrary;
+			const data =
+				cached ??
+				((await family.loadLibrary(s, {
+					onProgress: (step: string) => setView({ kind: 'status', message: PROGRESS[step] || 'Loading...', tip }),
+				})) as FamilyLibraryData);
+			if (keep && !cached) background.remember(s.steamid, data);
 			if (unmounted.current) return;
 			setLib(data);
 			setOwnerSel(null);
@@ -209,7 +219,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 	// ------------------------------------------------------------------ derived
 	const filters = { mode, n, query, ownerIds: ownerSel };
 	const shown: FamilyApp[] = lib ? filterApps(lib.apps, filters) : [];
-	const rows: FamilyApp[] = sortApps(shown, { key: sortKey, dir: sortDir, sizeOf: sizes.known });
+	const rows: FamilyApp[] = sortApps(shown, { key: sortKey, dir: sortDir, sizeOf: sizes().known });
 	const summary = useMemo(() => (lib ? copySummary(lib.apps) : null), [lib]);
 	const counts = useMemo<Record<string, number>>(() => (lib ? (ownerCounts(lib.apps) as Record<string, number>) : {}), [lib]);
 	const memberOrder = useMemo(
@@ -245,20 +255,21 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 			return;
 		}
 		// Most copies first, whatever the table's sort (same order as the browser extension).
-		const todo: number[] = sizePrefetchOrder(shown, sizes.known);
+		const todo: number[] = sizePrefetchOrder(shown, sizes().known);
 		if (!todo.length) {
 			setSizeProgress('All shown sizes are loaded.');
 			return;
 		}
 		const job = { cancel: false };
 		setSizeJob(job);
+		const release = background.pageLookups();
 		let done = 0;
 		try {
 			for (const appid of todo) {
 				if (job.cancel || unmounted.current) break;
-				const mins = Math.ceil(((todo.length - done) * sizes.gapMs) / 60000);
+				const mins = Math.ceil(((todo.length - done) * sizes().gapMs) / 60000);
 				setSizeProgress(`Loading sizes: ${done} of ${todo.length} (about ${mins} min left)`);
-				await sizes.lookup(appid);
+				await sizes().lookup(appid);
 				done++;
 				if (done % 5 === 0) refreshSizes();
 			}
@@ -266,6 +277,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		} catch (e: any) {
 			setSizeProgress(e?.message || String(e));
 		} finally {
+			release();
 			setSizeJob(null);
 			refreshSizes();
 		}
@@ -290,11 +302,12 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 			return;
 		}
 		setPicking(true);
+		const release = background.pageLookups();
 		try {
 			const r = await pickRandomApp(shown, {
 				maxGb,
 				allowUnknown,
-				sizes,
+				sizes: sizes(),
 				onProgress: (checked: number) => setPick({ kind: 'msg', text: `Checking install sizes... (${checked} checked)` }),
 			});
 			if (r.lookups) refreshSizes();
@@ -306,6 +319,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		} catch (e: any) {
 			setPick({ kind: 'msg', text: e instanceof RateLimitedError ? e.message : `Something went wrong: ${e?.message || e}` });
 		} finally {
+			release();
 			setPicking(false);
 		}
 	}
@@ -314,7 +328,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		if (!lib) return;
 		setExportMsg('Saving...');
 		try {
-			const r = (await backend.save_csv(toCsv(lib.apps, sizes.known))) as { ok?: boolean; path?: string; folder?: string; error?: string };
+			const r = (await backend.save_csv(toCsv(lib.apps, sizes().known))) as { ok?: boolean; path?: string; folder?: string; error?: string };
 			if (r?.ok && r.path) {
 				setExportMsg(`Saved to ${r.path}`);
 				if (r.folder) openFolder(r.folder);
@@ -375,7 +389,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 					</span>
 				)}
 				{view.kind !== 'paste' && (lib || view.kind === 'status') && (
-					<button type="button" className="btn" onClick={() => start()}>
+					<button type="button" className="btn" onClick={() => start(undefined, { fresh: true })}>
 						Refresh
 					</button>
 				)}
@@ -392,6 +406,12 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 								</button>
 							))}
 						</div>
+						{view.tip && (
+							<p className="tip">
+								Want this page to open instantly? Turn on <b>Load my family library when Steam starts</b> under
+								Family Library Tools in the Millennium plugin menu.
+							</p>
+						)}
 					</section>
 				)}
 
@@ -525,7 +545,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 											`${pick.app.copies} ${pick.app.copies === 1 ? 'copy' : 'copies'}`,
 											`owned by ${pick.app.owners.join(', ')}`,
 											(() => {
-												const s = formatSize(sizes.known(pick.app.appid));
+												const s = formatSize(sizes().known(pick.app.appid));
 												return s && s !== '?' ? `about ${s}` : '';
 											})(),
 										]
@@ -591,7 +611,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 							</thead>
 							<tbody>
 								{rows.map((a) => {
-									const entry = sizes.known(a.appid);
+									const entry = sizes().known(a.appid);
 									return (
 										<tr key={a.appid}>
 											<td>

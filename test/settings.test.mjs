@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { getSettings, getStoredSettings, loadSettings, setSetting } from '../frontend/settings.ts';
+
+const OFF = { backgroundLibrary: false, backgroundSizes: false };
+
+function memoryIo(initial) {
+  const io = { value: initial, saves: 0, load: async () => io.value, save: async (v) => { io.saves++; io.value = v; } };
+  return io;
+}
+
+test('everything is off by default, and with a missing or broken saved value', async () => {
+  for (const v of [undefined, null, 'not an object', 42]) {
+    await loadSettings(memoryIo(v));
+    assert.deepEqual(getSettings(), OFF);
+  }
+  await loadSettings({ load: async () => { throw new Error('no config'); }, save: async () => {} });
+  assert.deepEqual(getSettings(), OFF);
+});
+
+test('loads saved settings', async () => {
+  await loadSettings(memoryIo({ backgroundLibrary: true, backgroundSizes: true }));
+  assert.deepEqual(getSettings(), { backgroundLibrary: true, backgroundSizes: true });
+});
+
+test('saves each change, and sizes only count as on with the library option', async () => {
+  const io = memoryIo(undefined);
+  await loadSettings(io);
+  await setSetting('backgroundSizes', true);
+  assert.deepEqual(io.value, { backgroundLibrary: false, backgroundSizes: true });
+  assert.deepEqual(getStoredSettings(), { backgroundLibrary: false, backgroundSizes: true });
+  assert.deepEqual(getSettings(), OFF);
+  await setSetting('backgroundLibrary', true);
+  assert.deepEqual(getSettings(), { backgroundLibrary: true, backgroundSizes: true });
+  assert.equal(io.saves, 2);
+});
+
+test('a change still applies if saving fails', async () => {
+  await loadSettings({ load: async () => ({}), save: async () => { throw new Error('full'); } });
+  await setSetting('backgroundLibrary', true);
+  assert.equal(getSettings().backgroundLibrary, true);
+});
