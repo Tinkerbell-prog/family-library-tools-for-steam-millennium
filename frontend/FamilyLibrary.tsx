@@ -8,7 +8,7 @@ import {
 } from './core/index.js';
 import { createBackendAdapter } from './steam-http';
 import { findClientSession, type Session } from './session';
-import { loadSizeCache, sizeCacheSaver } from './size-cache';
+import { loadSizeCache, sizeCacheSaver, clearSizeCache } from './size-cache';
 import { openExternal, openFolder, openStorePage, runGame } from './steam-links';
 import { PLUGIN_VERSION, SUPPORT_TEXT, SUPPORT_URL } from './config';
 import { STYLES } from './styles';
@@ -33,7 +33,19 @@ type PickState = { kind: 'msg'; text: string } | { kind: 'app'; app: FamilyApp }
 const http = createBackendAdapter((url) => backend.steam_get(url));
 const family = createFamilyClient(http);
 // One size service for the whole session, so the throttle is shared and the cache persists.
-const sizes = createSizeService({ http, initial: loadSizeCache(), onChange: sizeCacheSaver() });
+// It is only replaced when the user clears saved sizes.
+let saveSizes = sizeCacheSaver();
+let sizes = createSizeService({ http, initial: loadSizeCache(), onChange: saveSizes });
+
+/** Forget every saved size and start over. Returns how many were saved. */
+function clearSavedSizes(): number {
+	const count = Object.keys(sizes.entries()).length;
+	saveSizes.close();
+	clearSizeCache();
+	saveSizes = sizeCacheSaver();
+	sizes = createSizeService({ http, onChange: saveSizes });
+	return count;
+}
 
 const PROGRESS: Record<string, string> = {
 	family: 'Finding your Steam Family...',
@@ -99,6 +111,8 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		}
 	};
 	useEffect(() => () => clearTimeout(supportTimer.current), []);
+	const clearedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	useEffect(() => () => clearTimeout(clearedTimer.current), []);
 	const supportNoteEl = (where: 'header' | 'footer') =>
 		supportNote === where && (
 			<span className="note" role="status">
@@ -255,6 +269,17 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 			setSizeJob(null);
 			refreshSizes();
 		}
+	}
+
+	function onClearSizes() {
+		if (sizeJob || picking) return;
+		const count = clearSavedSizes();
+		const msg = count ? `Cleared ${count} saved ${count === 1 ? 'size' : 'sizes'}.` : 'No sizes were saved.';
+		setSizeProgress(msg);
+		refreshSizes();
+		// Hide the message after a few seconds, like the support link's note, unless something replaced it.
+		clearTimeout(clearedTimer.current);
+		clearedTimer.current = setTimeout(() => setSizeProgress((p) => (p === msg ? '' : p)), 4000);
 	}
 
 	async function onPick() {
@@ -474,11 +499,15 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 							<button type="button" className="btn" onClick={loadSizesForShown}>
 								{sizeJob ? 'Stop' : 'Load sizes for shown games'}
 							</button>
+							<button type="button" className="btn" disabled={!!sizeJob || picking} onClick={onClearSizes}>
+								Clear saved sizes
+							</button>
 							<span className="muted">{sizeProgress}</span>
 						</div>
 						<p className="hint muted">
 							The picker chooses from the games currently shown, so search, copy count and owner filters all apply. Sizes
-							come from each game's listed storage requirement on its store page, so they are estimates.
+							come from each game's listed storage requirement on its store page, so they are estimates. They are saved on
+							this computer for 30 days.
 						</p>
 
 						{pick?.kind === 'msg' && <div className="pick-result msg">{pick.text}</div>}

@@ -5,7 +5,7 @@ const KEY = 'family-library-tools:size-cache';
 
 export type SizeEntries = Record<string, { gb: number | null; t: number }>;
 
-type Storage = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+type Storage = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
 
 function storage(): Storage | null {
 	try {
@@ -24,10 +24,15 @@ export function loadSizeCache(store: Storage | null = storage()): SizeEntries {
 	}
 }
 
-/** Returns a debounced saver to pass as the size service's onChange. */
+/**
+ * Returns a debounced saver to pass as the size service's onChange. Call close() on it
+ * before clearing the cache, so a save that is still pending can't bring old sizes back.
+ */
 export function sizeCacheSaver(store: Storage | null = storage(), delayMs = 500) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	return (entries: SizeEntries) => {
+	let closed = false;
+	const save = (entries: SizeEntries) => {
+		if (closed) return;
 		clearTimeout(timer);
 		timer = setTimeout(() => {
 			try {
@@ -37,4 +42,18 @@ export function sizeCacheSaver(store: Storage | null = storage(), delayMs = 500)
 			}
 		}, delayMs);
 	};
+	save.close = () => {
+		closed = true;
+		clearTimeout(timer);
+	};
+	return save;
+}
+
+/** Forget every saved size. */
+export function clearSizeCache(store: Storage | null = storage()) {
+	try {
+		store?.removeItem(KEY);
+	} catch (_) {
+		/* nothing to clear */
+	}
 }

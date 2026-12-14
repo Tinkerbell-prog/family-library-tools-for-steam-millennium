@@ -46,8 +46,10 @@ login never leaves Steam's own domains.
 - **Where requests go:** `api.steampowered.com` (your family group, shared games and owners),
   `store.steampowered.com` (install sizes) and `steamcommunity.com` (members' display names).
   The plugin's backend refuses any other address.
-- **What is stored:** listed install sizes per app ID, in the Steam client's local storage. Nothing
-  about your account.
+- **What is stored:** listed install sizes per app ID, in the Steam client's local storage, for up
+  to 30 days. Sizes are public store data and nothing about your account is saved, but the list of
+  games does reflect your family's library. **Clear saved sizes** on the Family Library page
+  deletes them.
 - **What is written to disk:** only the CSV export, and only when you click **Export CSV**.
 
 ## How it works and known limits
