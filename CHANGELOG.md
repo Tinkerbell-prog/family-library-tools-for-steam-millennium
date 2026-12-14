@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 (2026-12-14)
 
 First version of the Millennium plugin, built on the shared core from
 [family-library-tools-for-steam](https://github.com/tinkerbell-prog/family-library-tools-for-steam) v1.0.1.

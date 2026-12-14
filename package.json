@@ -1,6 +1,6 @@
 {
   "name": "family-library-tools-for-steam-millennium",
-  "version": "0.1.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Unofficial Millennium plugin for Steam Families: copy counts, owner filters, random picker, CSV export.",
