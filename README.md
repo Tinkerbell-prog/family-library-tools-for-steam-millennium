@@ -1,14 +1,21 @@
 # Family Library Tools for Steam (Millennium plugin)
 
-An unofficial [Millennium](https://steambrew.app) plugin for Steam Families. It shows how many copies
-of each game your family owns, right inside the Steam desktop client, so you can see what you can
-play together at the same time.
+An unofficial [Millennium](https://steambrew.app) plugin that helps your Steam Family find a game
+everyone can play together, right inside the Steam desktop client.
 
-- **Copy counts:** how many family members own each game. Each copy is one license, so one player at a time.
-- **Filters:** copies at least, exactly or at most N, name search, and an owner checklist (click **Owned by**).
-- **Random picker:** picks a game from the current results, with an optional max install size.
-- **Install sizes:** each game's listed storage requirement, sortable and cached on your computer.
-- **CSV export:** saved to your Downloads folder.
+In a Steam Family, each copy of a game can only be played by one person at a time. So when the
+family, or a group of friends, wants to jump into something together, the real question is which
+games you own enough copies of.
+
+- **See how many copies you have.** Every game in your family library shows how many members own
+  it, so the ones with enough copies for your group stand out.
+- **Narrow it down.** Show only games with enough copies for everyone playing, search by name, or
+  stick to games owned by certain family members.
+- **Let it pick for you.** Can't decide? The random picker chooses a game from your list. Turn on
+  the install size limit to keep it to quick downloads, so nobody is stuck waiting before the
+  fun starts.
+- **Sort by size or export.** Sort the list by install size, or save it as a CSV file to your
+  Downloads folder.
 
 The same tools are available as a [browser extension](https://github.com/tinkerbell-prog/family-library-tools-for-steam)
 for Chrome, Brave, Edge and Firefox. Both are built on the same shared code.
