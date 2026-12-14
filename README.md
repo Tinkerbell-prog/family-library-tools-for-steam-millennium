@@ -17,6 +17,8 @@ games you own enough copies of.
 - **Sort by size or export.** Sort the list by install size, or save it as a CSV file to your
   Downloads folder.
 
+![The Family Library page in the Steam client, showing games with their copy counts, owners and install sizes, next to the copy and owner filters](assets/family-library.png)
+
 The same tools are available as a [browser extension](https://github.com/tinkerbell-prog/family-library-tools-for-steam)
 for Chrome, Brave, Edge and Firefox. Both are built on the same shared code.
 
@@ -101,6 +103,7 @@ frontend/         The Family Library page, game menu item and Steam client glue 
 frontend/core/    Shared Steam logic, copied from the browser extension's repo. Do not edit here.
 backend/          Lua: Steam-only HTTP requests and the CSV export
 test/             Unit tests
+assets/           README screenshot
 ```
 
 `frontend/core/CORE_SOURCE.json` records which version and commit of the shared core this copy came from.
