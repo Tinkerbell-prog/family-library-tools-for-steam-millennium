@@ -1,0 +1,74 @@
+// The plugin's two optional background features, shown in Millennium's plugin menu and, in Big
+// Picture, in a dialog opened with X from the Family Library tab.
+import { useState } from 'react';
+import { ConfirmModal, Field, showModal, Toggle } from 'millennium';
+import { background } from './shared';
+import { windowOf } from './gamepad-view';
+import { getStoredSettings, setSetting, type SettingName } from './settings';
+import { PANEL_STYLES } from './styles';
+
+// A setting with its switch beside the name and the description across the full width below.
+// The switch sits in the label row, so the Field has no side column to squeeze the description.
+const SettingToggle = ({
+	label,
+	description,
+	value,
+	disabled,
+	onChange,
+}: {
+	label: string;
+	description: string;
+	value: boolean;
+	disabled?: boolean;
+	onChange: (on: boolean) => void;
+}) => (
+	<Field
+		disabled={disabled}
+		description={description}
+		label={
+			<span className="flt-setting-row">
+				<span>{label}</span>
+				<Toggle value={value} disabled={disabled} onChange={onChange} />
+			</span>
+		}
+	/>
+);
+
+export const PluginSettings = () => {
+	const [settings, setSettings] = useState(getStoredSettings);
+	const toggle = (name: SettingName) => (on: boolean) => {
+		setSetting(name, on);
+		setSettings(getStoredSettings());
+		background.apply();
+	};
+	return (
+		<>
+			<style>{PANEL_STYLES}</style>
+			<SettingToggle
+				label="Load my family library when Steam starts"
+				description="The Family Library page opens instantly instead of loading first. The library is kept in memory only and cleared when Steam closes. Use Refresh on the page to reload it. This doesn't look up install sizes."
+				value={settings.backgroundLibrary}
+				onChange={toggle('backgroundLibrary')}
+			/>
+			<SettingToggle
+				label="Look up install sizes in the background"
+				description="Needs the option above. About a minute after Steam starts, sizes for the games in your library are looked up slowly, most copies first, and saved for 30 days. It pauses while the Family Library page is loading sizes and stops once every game is done."
+				value={settings.backgroundLibrary && settings.backgroundSizes}
+				disabled={!settings.backgroundLibrary}
+				onChange={toggle('backgroundSizes')}
+			/>
+		</>
+	);
+};
+
+// parent: an element in the window to open in. Without one Millennium looks for the desktop
+// window, which fails in Big Picture. Steam's dialogs take the window itself.
+export function showSettingsDialog(parent?: EventTarget) {
+	showModal(
+		<ConfirmModal bAlertDialog strTitle="Family Library Tools settings" strOKButtonText="Done">
+			<PluginSettings />
+		</ConfirmModal>,
+		windowOf(parent),
+		{ strTitle: 'Family Library Tools settings', bHideMainWindowForPopouts: false },
+	);
+}

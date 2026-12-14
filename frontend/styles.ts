@@ -25,6 +25,10 @@ export const STYLES = `
 .flt h2 { margin:0 0 10px; color:#fff; font-size:16px; font-weight:400; }
 .flt .sub { color:var(--muted); font-size:12px; }
 .flt .body { flex:1; min-width:0; overflow:auto; padding:14px 24px 20px; }
+/* Inside Big Picture's library tabs: the tab scrolls the page, pads its sides and shows its name. */
+.flt.embedded { height:auto; overflow:visible; background:transparent; }
+.flt.embedded .body { flex:none; overflow:visible; padding:8px 0 24px; }
+.flt.embedded .footer { margin-top:8px; background:none; }
 .flt .muted { color:var(--muted); }
 .flt .spacer { flex:1; }
 
@@ -135,6 +139,114 @@ export const STYLES = `
 .flt .panel .row { display:flex; gap:10px; align-items:center; margin-bottom:8px; }
 .flt .footer { display:flex; flex-wrap:wrap; gap:6px 24px; padding:10px 24px; border-top:1px solid var(--line);
   background:rgba(0,0,0,.3); color:var(--muted); font-size:12px; }
+
+/* Big Picture: Steam's controller look instead of the store's. Neutral greys, larger text, white
+   focus on buttons and a lighter grey on focused rows, as in Big Picture's own pages. */
+.flt.gamepad { --bg:#1a1d23; --block:#23262e; --line:#3d4450; --text:#dcdedf; --muted:#8b929a; --dim:#8b929a;
+  --link:#1a9fff; --field:#0e1014; --field-line:#3d4450; font-size:16px; }
+.flt.gamepad .top-inner { background:none; }
+.flt.gamepad h1 { font-size:26px; font-weight:500; color:#fff; letter-spacing:0; }
+.flt.gamepad h2 { font-size:18px; font-weight:500; }
+.flt.gamepad .sub { font-size:14px; }
+.flt.gamepad .note, .flt.gamepad .hint, .flt.gamepad .progress, .flt.gamepad .pick-result .meta,
+.flt.gamepad .pick-result.msg, .flt.gamepad .status .tip, .flt.gamepad .footer { font-size:14px; }
+.flt.gamepad button.btn.btn { padding:8px 18px; line-height:20px; font-size:15px; border-radius:2px;
+  background:#3d4450; color:#dcdedf; }
+.flt.gamepad button.btn.btn:hover:not(:disabled), .flt.gamepad button.btn.btn.gpfocus { background:#fff; color:#0e1014; filter:none; }
+.flt.gamepad button.btn.primary.primary { background:#1a9fff; color:#fff; }
+.flt.gamepad button.btn.primary.primary:hover:not(:disabled), .flt.gamepad button.btn.primary.primary.gpfocus {
+  background:#fff; color:#0e1014; filter:none; }
+.flt.gamepad .field input { height:36px; font-size:15px; border-radius:2px; box-shadow:none; }
+.flt.gamepad .field input:focus { border-color:#fff; }
+.flt.gamepad .field input::placeholder { color:var(--muted); font-style:normal; }
+.flt.gamepad .field.dd > * { height:36px; font-size:15px; color:#dcdedf; background:#3d4450; border-radius:2px; }
+.flt.gamepad .field.dd > * * { line-height:36px; }
+.flt.gamepad .field.num input { height:36px; color:#dcdedf; background:var(--field); border:1px solid var(--field-line);
+  box-shadow:none; }
+.flt.gamepad .field.num { width:76px; }
+.flt.gamepad .field.mode { width:120px; }
+.flt.gamepad .field.sort { width:180px; }
+.flt.gamepad .searchbar, .flt.gamepad .resultsbar { background:var(--block); font-size:14px; }
+.flt.gamepad .result { background:var(--block); }
+.flt.gamepad .result:hover, .flt.gamepad .result.gpfocus { background:#3d4450; }
+.flt.gamepad .r-name { font-size:17px; }
+.flt.gamepad .result:hover .r-name, .flt.gamepad .result.gpfocus .r-name { color:#fff; }
+.flt.gamepad .r-owners, .flt.gamepad .r-size { font-size:14px; }
+.flt.gamepad .r-copies { font-size:16px; }
+.flt.gamepad .side-head { padding:8px 10px; background:var(--block); color:#fff; font-size:16px; font-weight:500; }
+.flt.gamepad .side-head.gpfocus { background:#3d4450; }
+.flt.gamepad .side-body { border:none; background:rgba(35,38,46,.5); }
+.flt.gamepad .cb.on { background:transparent; color:#fff; }
+.flt.gamepad .cb.gpfocus, .flt.gamepad .cb:has(.gpfocus) { background:#3d4450; color:#fff; }
+.flt.gamepad .cb .count, .flt.gamepad .cb.on .count { color:var(--muted); font-size:14px; }
+.flt.flt.gamepad .cb.on [class*="DialogCheckbox"]:not([class*="Container"]), .flt.flt.gamepad .cb.on *:has(> svg) {
+  background:#1a9fff; border-color:#1a9fff; }
+.flt.flt.gamepad .cb svg { color:#fff; }
+.flt.gamepad .panel { background:var(--block); }
+
+/* Big Picture tab: a grid of tall game tiles like Steam's own library tabs. A focused tile grows
+   and shows the game's name, owners and size over its art. */
+.flt .g-bar { display:flex; align-items:center; gap:16px; margin-bottom:20px; }
+.flt .g-support { flex:none; font-size:15px; }
+.flt .g-summary { color:var(--muted); font-size:15px; min-width:0; overflow-wrap:anywhere; }
+.flt .g-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:28px 24px; }
+.flt .tile { position:relative; aspect-ratio:2/3; overflow:hidden; border-radius:2px; background:#23262e; cursor:pointer;
+  transition:transform .15s ease-out, box-shadow .15s ease-out; }
+.flt .tile:hover, .flt .tile.gpfocus { transform:scale(1.04); z-index:1;
+  box-shadow:0 0 0 2px rgba(255,255,255,.85), 0 10px 28px rgba(0,0,0,.6); }
+.flt .t-art { display:block; width:100%; height:100%; object-fit:cover; }
+/* No tall art: the wide header art near the top, over a blurred copy that fills the tile. */
+.flt .t-wide { position:relative; overflow:hidden; background:#23262e; }
+.flt .t-wide .t-blur { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  filter:blur(14px) brightness(.7); transform:scale(1.25); }
+.flt .t-wide .t-head { position:absolute; left:0; top:18%; width:100%; height:auto; }
+.flt .t-noart { display:flex; align-items:center; justify-content:center; padding:16px; text-align:center;
+  font-size:18px; color:#dcdedf; background:linear-gradient(#3d4450, #23262e); }
+.flt .t-copies { position:absolute; left:8px; bottom:8px; padding:2px 10px; border-radius:12px;
+  background:rgba(14,16,20,.85); color:#fff; font-size:13px; line-height:20px; }
+.flt .t-info { position:absolute; left:0; right:0; bottom:0; padding:32px 10px 38px; opacity:0;
+  background:linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.9) 30%); transition:opacity .15s ease-out; }
+.flt .tile:hover .t-info, .flt .tile.gpfocus .t-info { opacity:1; }
+.flt .t-name { color:#fff; font-size:15px; font-weight:500; overflow-wrap:anywhere; }
+.flt .t-owners { margin-top:2px; color:#dcdedf; font-size:13px; overflow-wrap:anywhere; }
+.flt .t-size { color:var(--muted); font-size:13px; }
+
+/* The Big Picture tab's Filter and Pick dialogs, which Steam draws outside the page. They follow
+   Steam's own Library Filters dialog: a bordered panel, full-width choice rows that turn white when
+   focused, and dark blocks of checkboxes. */
+.flt.flt-dialog { display:contents; }
+.flt-dialog .fd-scroll { width:660px; max-width:calc(100vw - 48px); margin:auto; position:relative; overflow-x:hidden;
+  scroll-padding-top:80px; scroll-padding-bottom:60px; }
+.flt-dialog .fd-box { box-sizing:border-box; margin:24px 0; padding:calc(12px + 2.25vh) 2.8vw;
+  background:#0e141b; border:2px solid #23262e; color:#dcdedf; }
+.flt-dialog .fd-title { color:#fff; font-family:"Motiva Sans", Helvetica, sans-serif; font-size:26px; font-weight:700;
+  line-height:34px; margin-bottom:8px; }
+.flt-dialog .fd-desc { color:#b8bcbf; font-size:14px; margin-bottom:4px; padding-bottom:12px; }
+.flt-dialog .fd-body { display:flex; flex-direction:column; gap:16px; }
+.flt-dialog .fd-rows { display:flex; flex-direction:column; gap:2px; }
+.flt-dialog .fd-radio { box-sizing:border-box; display:flex; align-items:center; width:100%; padding:8px 16px;
+  background:#23262e; color:#dcdedf; font-size:16px; cursor:pointer; }
+.flt-dialog .fd-radio.gpfocus { background:#fff; color:#0e141b; }
+.flt-dialog .fd-dot { flex:none; width:0; height:0; padding:8px; margin-right:16px; border-radius:8px; background:#0e141b;
+  transition:background-color .2s, box-shadow .2s; }
+.flt-dialog .fd-radio.on .fd-dot { background:#fff; box-shadow:inset 0 0 0 4px #1a9fff; }
+.flt-dialog .fd-label { flex:1; min-width:0; overflow-wrap:anywhere; }
+.flt-dialog .fd-count { flex:none; margin-left:12px; color:#8b929a; font-size:14px; }
+.flt-dialog .fd-radio.gpfocus .fd-count, .flt-dialog .fd-check.gpfocuswithin .fd-count,
+.flt-dialog .fd-check.gpfocus .fd-count { color:#67707b; }
+.flt-dialog .fd-block { box-sizing:border-box; display:flex; flex-direction:column; padding:12px 16px 16px;
+  background:#23262e; transition:background-color .2s; }
+.flt-dialog .fd-block.gpfocuswithin { background:#3d4450; }
+.flt-dialog .fd-block-title { color:#fff; font-size:18px; font-weight:500; padding-bottom:8px; }
+.flt-dialog .fd-check { box-sizing:border-box; display:flex; align-items:center; width:100%; padding:2px 12px; font-size:16px; }
+.flt-dialog .fd-check .DialogCheckbox_Container { flex:1; min-width:0; margin-bottom:0; }
+.flt-dialog .fd-check.gpfocuswithin, .flt-dialog .fd-check.gpfocus { background:#fff; color:#0e141b; }
+.flt-dialog .fd-check.gpfocuswithin .DialogToggle_Label { color:#0e141b; }
+.flt-dialog .fd-action { padding:6px 12px; color:#8b929a; cursor:pointer; }
+.flt-dialog .field.search { display:block; max-width:none; }
+.flt-dialog .custom-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.flt-dialog .d-actions { display:flex; gap:12px; }
+.flt-dialog .pick-result img { max-width:100%; }
 `;
 
 // Styles for the panel in Millennium's plugin menu, which renders outside the page above.
@@ -147,10 +259,23 @@ export const PANEL_STYLES = `
 button.flt-open-btn.flt-open-btn { width:auto; min-width:0; max-width:100%; padding:6px 16px; line-height:20px; }
 `;
 
+// The Family Library button under the search box in the library's left pane.
+export const SIDEBAR_STYLES = `
+.flt-sidebar-entry { flex:none; box-sizing:border-box; width:100%; padding:0 8px 8px; }
+button.flt-sidebar-btn.flt-sidebar-btn { display:flex; align-items:center; justify-content:center; gap:8px;
+  box-sizing:border-box; width:100%; min-width:0; min-height:0; margin:0; padding:4px 12px;
+  line-height:20px; font-size:13px; text-align:center; box-shadow:none; }
+button.flt-sidebar-btn.flt-sidebar-btn:is(:hover, :focus, .gpfocus) { box-shadow:none; }
+/* Steam draws its hover shadow on a ::before overlay that fades in. */
+button.flt-sidebar-btn.flt-sidebar-btn::before { display:none; }
+button.flt-sidebar-btn > svg { flex:none; display:block; }
+button.flt-sidebar-btn > span { display:block; }
+`;
+
 // Styles for this page's dropdown menus, which Steam draws outside the page (see markMenu in
 // FamilyLibrary.tsx). Modeled on the store's dropdowns: on the desktop a compact blue list with a
-// lighter hover; in Big Picture Steam's controller-sized rows in the store's darker blue, without the Cancel row. Only
-// menus marked data-flt-* match, and !important is needed to outrank Steam's menu styles.
+// lighter hover. Big Picture keeps Steam's own controller menus, minus the Cancel row (B closes).
+// Only menus marked data-flt-* match, and !important is needed to outrank Steam's menu styles.
 export const MENU_STYLES = `
 [data-flt-menu] { background:transparent !important; box-shadow:none !important; }
 [data-flt-root="desktop"], [data-flt-root="desktop"] [data-flt-menu] { border:none !important; border-radius:0 !important;
@@ -163,12 +288,4 @@ export const MENU_STYLES = `
 [data-flt-root="desktop"] [data-flt-mi] * { color:inherit !important; font:inherit !important; }
 [data-flt-root="desktop"] [data-flt-mi]:is(:hover, :focus, .gpfocus) { background:#67c1f5 !important; color:#fff !important; }
 [data-flt-hide] { display:none !important; }
-[data-flt-list="gamepad"] { background:#2a475e !important; border:1px solid #000 !important; border-radius:0 !important;
-  padding:0 !important; margin:0 !important; }
-[data-flt-list="gamepad"]::before, [data-flt-list="gamepad"]::after { display:none !important; }
-[data-flt-list="gamepad"] > [data-flt-mi] { margin:0 !important; }
-[data-flt-list="gamepad"] [data-flt-mi], [data-flt-list="gamepad"] [data-flt-mi] * { background:transparent !important;
-  color:#fff !important; border-radius:0 !important; }
-[data-flt-list="gamepad"] [data-flt-mi]::before, [data-flt-list="gamepad"] [data-flt-mi]::after { background:transparent !important; }
-[data-flt-list="gamepad"] [data-flt-mi]:is(:hover, :focus, :focus-within, .gpfocus) { background:#44627a !important; }
 `;

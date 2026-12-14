@@ -1,12 +1,10 @@
 // Adds "Show in Family Library" to the game right-click menu in the Steam library.
 //
-// Steam's menu is a MobX observer class. Its prototype render runs once per menu: it locks a
-// reactive render onto the instance with Object.defineProperty (non-writable, non-configurable)
-// and every later redraw uses that locked render. So we wrap the prototype render, and while it
-// runs we intercept that one defineProperty call to wrap the locked render too. That way the item
-// is added on every draw. If Steam's internals change, this logs a warning and does nothing.
+// Steam's menu is a MobX observer class, patched with patchObserverRender so the item is added on
+// every draw. If Steam's internals change, this logs a warning and does nothing.
 import { fakeRenderComponent, findModule, MenuItem } from 'millennium';
 import { openFamilyLibrary } from './navigation';
+import { patchObserverRender } from './observer-render';
 
 const ITEM_KEY = 'family-library-tools';
 const LOG = '[Family Library Tools]';
@@ -59,38 +57,6 @@ function decorate(instance: any, ret: any) {
 	return ret;
 }
 
-function attach(menu: any): () => void {
-	const proto = menu.prototype;
-	const original = proto.render;
-
-	proto.render = function (this: any, ...args: any[]) {
-		const instance = this;
-		const realDefine = Object.defineProperty;
-		// Only intercepts the instance's own "render" lock; every other call passes straight through.
-		Object.defineProperty = function (target: any, prop: PropertyKey, desc: PropertyDescriptor) {
-			if (target === instance && prop === 'render' && typeof desc?.value === 'function') {
-				const locked = desc.value;
-				desc = {
-					...desc,
-					value: function (this: any, ...a: any[]) {
-						return decorate(instance, locked.apply(this, a));
-					},
-				};
-			}
-			return realDefine(target, prop, desc);
-		} as typeof Object.defineProperty;
-		try {
-			return original.apply(this, args);
-		} finally {
-			Object.defineProperty = realDefine;
-		}
-	};
-
-	return () => {
-		if (proto.render !== original) proto.render = original;
-	};
-}
-
 export function patchGameContextMenu(): () => void {
 	let stopped = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -110,7 +76,7 @@ export function patchGameContextMenu(): () => void {
 			else console.warn(LOG, 'Game context menu not found; skipping the menu item');
 			return;
 		}
-		unpatch = attach(menu);
+		unpatch = patchObserverRender(menu, decorate);
 	};
 
 	tryPatch();

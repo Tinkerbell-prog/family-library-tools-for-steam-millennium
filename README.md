@@ -28,9 +28,12 @@ Family Library Tools is not affiliated with or endorsed by Valve or Steam.
 
 1. Install [Millennium](https://steambrew.app) for the Steam client.
 2. Install **Family Library Tools** from the Millennium plugin list, then enable it in Millennium's settings.
-3. Right-click any game in your library and choose **Show in Family Library**. It opens the
-   Family Library page searched to that game. You can also open the page from the Millennium plugin
-   menu: choose **Family Library Tools**, then **Open Family Library**.
+3. In your Steam library, click **Family Library** under the search box. In Big Picture mode it's
+   a tab in the library, with filters on X, sorting on Y and the random picker and other options
+   on the menu button. Or right-click any game and choose **Show in Family Library** to open the
+   page searched to that game. You can also open
+   the page from the Millennium plugin menu: choose **Family Library Tools**, then
+   **Open Family Library**.
 
 ## Support
 
@@ -63,16 +66,18 @@ login never leaves Steam's own domains.
 
 - The frontend runs inside the Steam client and does all the Steam logic. A small Lua backend makes
   the web requests (the client's web context blocks them otherwise) and saves the CSV file.
-- The **Show in Family Library** menu item is added to Steam's own game menu, which relies on
-  Steam's internal code. If a Steam update changes that menu, the item is skipped (the rest of the
-  menu is untouched) and the page is still available from the Millennium plugin menu.
+- The **Family Library** button in the library sidebar, the Big Picture library tab and the
+  **Show in Family Library** menu item are added to Steam's own library, which relies on Steam's
+  internal code. If a Steam update changes the library, that entry is skipped (the rest of Steam is untouched) and
+  the page is still available from the Millennium plugin menu.
 - Steam's family library endpoints (`IFamilyGroupsService`) are undocumented, so Valve can change
   them without notice.
 - Install sizes come from each game's listed storage requirement, because the family API has no
   size data. They are estimates, and some games list none. Steam allows roughly 200 lookups per
   5 minutes, so lookups are spaced 1.6 s apart and cached for 30 days.
 - Two optional background features live in the plugin's panel in the Millennium plugin menu
-  (choose **Family Library Tools**). Both are off by default:
+  (choose **Family Library Tools**), and in Big Picture mode under **Settings** in the Family Library
+  tab's options (menu button). Both are off by default:
   - **Load my family library when Steam starts**, so the Family Library page opens instantly. The
     library is kept in memory only and cleared when Steam closes. **Refresh** on the page reloads it.
   - **Look up install sizes in the background.** Needs the library option. About a minute after

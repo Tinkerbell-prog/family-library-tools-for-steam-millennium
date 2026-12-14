@@ -26,3 +26,13 @@ export function onRequest(fn: (req: PageRequest) => void): () => void {
 		listeners.delete(fn);
 	};
 }
+
+/** Open a game's page in the Steam library (desktop or Big Picture). */
+export function openLibraryApp(appid: number) {
+	Navigation.Navigate(`/library/app/${appid}`);
+}
+
+// The controller buttons of Big Picture's Family Library tab. The tab's header lives outside the
+// page, so the page registers what X (filter), Y (sort) and the menu button (options) do here.
+type ButtonHandler = (evt?: Event) => void;
+export const tabActions: { filter?: ButtonHandler; sort?: ButtonHandler; menu?: ButtonHandler } = {};

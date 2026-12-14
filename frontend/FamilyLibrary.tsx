@@ -8,6 +8,9 @@ import {
 	DialogCheckbox,
 	Dropdown,
 	Focusable,
+	Menu,
+	MenuItem,
+	showContextMenu,
 	Spinner,
 	TextField,
 	type TextFieldProps,
@@ -24,6 +27,9 @@ import { openExternal, openFolder, openStorePage, runGame } from './steam-links'
 import { PLUGIN_VERSION, SUPPORT_TEXT, SUPPORT_URL } from './config';
 import { MENU_STYLES, STYLES } from './styles';
 import { LogoTile } from './logo';
+import { CheckRow, FilterBlock, RadioRow, SteamDialog, Tile, useSteamModal } from './gamepad-view';
+import { tabActions } from './navigation';
+import { showSettingsDialog } from './plugin-settings';
 
 type FamilyApp = { appid: number; name: string; copies: number; ownerIds: string[]; owners: string[] };
 type FamilyLibraryData = {
@@ -92,39 +98,30 @@ function markMenu(el: HTMLElement | null) {
 	const list = item?.parentElement;
 	if (!item || !list || list === doc.body) return;
 	item.setAttribute('data-flt-mi', '');
+	// Big Picture keeps Steam's own menu look. Only the rows that are not options (the Cancel row
+	// and spacer bars) are hidden; the controller's B button still closes the menu.
+	if (gamepadUI) {
+		for (const row of Array.from(list.children)) {
+			if (!row.querySelector('.flt-opt')) row.setAttribute('data-flt-hide', '');
+		}
+		return;
+	}
 	// Of the menu's own wrappers, find the ones Steam paints. The outermost takes the store's look
 	// and the rest go clear. Stop before anything that holds more than the menu, or that is much
-	// bigger than it, like Big Picture's dimmed backdrop.
+	// bigger than it.
 	const painted: HTMLElement[] = [list];
 	const view = doc.defaultView;
 	const box = list.getBoundingClientRect();
-	let top: HTMLElement = list;
 	for (let up = list.parentElement; up && up !== doc.body && (up.textContent || '').length - (list.textContent || '').length < 40; up = up.parentElement) {
 		const r = up.getBoundingClientRect();
 		if (r.width > box.width + 120 || r.height > box.height * 1.5 + 160) break;
-		top = up;
 		const cs = view?.getComputedStyle(up);
 		if (cs && (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none')) {
 			painted.push(up);
 		}
 	}
 	for (const node of painted) node.setAttribute('data-flt-menu', '');
-	if (!gamepadUI) {
-		painted[painted.length - 1].setAttribute('data-flt-root', 'desktop');
-		return;
-	}
-	// Big Picture: the store's look goes on the list itself, and everything in and around it that
-	// is not an option (the Cancel row and spacer bars) is hidden. The controller's B button still
-	// closes the menu.
-	list.setAttribute('data-flt-list', 'gamepad');
-	for (const row of Array.from(list.children)) {
-		if (!row.querySelector('.flt-opt')) row.setAttribute('data-flt-hide', '');
-	}
-	for (let node: HTMLElement = list; node !== top && node.parentElement; node = node.parentElement) {
-		for (const sib of Array.from(node.parentElement.children)) {
-			if (sib !== node && !sib.querySelector('.flt-opt')) sib.setAttribute('data-flt-hide', '');
-		}
-	}
+	painted[painted.length - 1].setAttribute('data-flt-root', 'desktop');
 }
 
 const options = <T,>(list: [T, string][]) =>
@@ -220,7 +217,9 @@ function TextLink({ onActivate, className, children }: { onActivate: () => void;
 }
 
 // initialQuery pre-fills the search (from the game right-click menu) and shows every copy count.
-export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } = {}) {
+// embedded: shown as a tab in Big Picture's library. It then looks like Steam's own library tabs: a
+// grid of game tiles, with filters on X, sorting on Y and everything else on the menu button.
+export function FamilyLibrary({ initialQuery = '', embedded = false }: { initialQuery?: string; embedded?: boolean } = {}) {
 	const [view, setView] = useState<View>({ kind: 'status', message: 'Loading...' });
 	const [lib, setLib] = useState<FamilyLibraryData | null>(null);
 	const [pasted, setPasted] = useState<Session | null>(null); // manual fallback, memory only
@@ -241,6 +240,13 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 	const [pasteValue, setPasteValue] = useState('');
 	const [, setSizeVersion] = useState(0); // bump to re-render after size lookups
 	const [supportNote, setSupportNote] = useState<'header' | 'footer' | null>(null);
+	const [filterOpen, setFilterOpen] = useState(false);
+	const [pickOpen, setPickOpen] = useState(false);
+	// Steam's dialogs and menus need an element in the window they open in (Big Picture's, not the
+	// desktop's): the one the controller button was pressed on, or else this anchor in the page.
+	const anchor = useRef<HTMLSpanElement>(null);
+	const pressedOn = useRef<EventTarget | undefined>(undefined);
+	const dialogParent = () => pressedOn.current ?? anchor.current ?? undefined;
 	const supportTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const unmounted = useRef(false);
 	const gamepad = useGamepadUI();
@@ -507,15 +513,313 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 
 	const loading = view.kind === 'status' && !view.error && !view.actions?.length;
 
-	return (
-		<div className={gamepad ? 'flt gamepad' : 'flt'}>
-			<style>{STYLES}</style>
+	// The filter and picker controls: in the sidebar on the page, and in dialogs in the Big Picture tab.
+	const copiesFilters = (
+		<>
+			{chips.map((c) => (
+				<Check
+					key={c.label}
+					checked={mode === c.mode && n === c.n}
+					onChange={(on) => (on ? setFilter(c.mode, c.n) : setFilter('gte', 0))}
+				>
+					<Counted count={c.value}>{c.label}</Counted>
+				</Check>
+			))}
+			<div className="custom">
+				<span>Show games with</span>
+				<div className="custom-row">
+					<div className="field dd mode">
+						<Dropdown
+							rgOptions={MODE_OPTIONS}
+							selectedOption={mode}
+							menuLabel="Show games with"
+							strDefaultLabel={MODE_OPTIONS.find((o) => o.data === mode)?.text}
+							onChange={(o) => setMode(o.data as Mode)}
+						/>
+					</div>
+					<div className="field num">
+						<TextField
+							mustBeNumeric
+							rangeMin={0}
+							aria-label="Number of copies"
+							value={String(n)}
+							onChange={(e) => setN(parseInt(e.target.value, 10) || 0)}
+						/>
+					</div>
+					<span>copies</span>
+				</div>
+			</div>
+		</>
+	);
+	const ownerFilters = lib && (
+		<>
+			{memberOrder.map((id) => (
+				<Check key={id} checked={!!ownerSel?.has(id)} onChange={(on) => toggleOwner(id, on)}>
+					<Counted count={counts[id] || 0}>{lib.members[id] || id}</Counted>
+				</Check>
+			))}
+			{ownerSel && (
+				<TextLink className="side-link" onActivate={() => setOwnerSel(null)}>
+					Show every owner
+				</TextLink>
+			)}
+		</>
+	);
+	const pickOptions = (
+		<>
+			<Check checked={sizeOn} onChange={setSizeOn}>
+				Max install size
+			</Check>
+			<div className={`size-row${sizeOn ? '' : ' muted'}`}>
+				<span>Up to</span>
+				<div className="field num">
+					<TextField
+						mustBeNumeric
+						rangeMin={0}
+						disabled={!sizeOn}
+						aria-label="Maximum install size in GB"
+						value={sizeMax}
+						onChange={(e) => setSizeMax(e.target.value)}
+					/>
+				</div>
+				<span>GB</span>
+			</div>
+			<Check checked={allowUnknown} disabled={!sizeOn} onChange={setAllowUnknown}>
+				Allow unknown sizes
+			</Check>
+			<p className="hint">Picks from the games currently shown, so search, copy count and owner filters all apply.</p>
+		</>
+	);
+	const pickResult = (
+		<>
+			{pick?.kind === 'msg' && (
+				<div className="pick-result msg">
+					{picking && <Spinner className="spinner" />}
+					{pick.text}
+				</div>
+			)}
+			{pick?.kind === 'app' && (
+				<div className="pick-result">
+					<Capsule appid={pick.app.appid} kind="header" />
+					<TextLink className="pick-title" onActivate={() => openStorePage(pick.app.appid)}>
+						{pick.app.name}
+					</TextLink>
+					<div className="meta">
+						{[
+							`${pick.app.copies} ${pick.app.copies === 1 ? 'copy' : 'copies'}`,
+							`owned by ${pick.app.owners.join(', ')}`,
+							(() => {
+								const s = formatSize(sizes().known(pick.app.appid));
+								return s && s !== '?' ? `about ${s}` : '';
+							})(),
+						]
+							.filter(Boolean)
+							.join(' · ')}
+					</div>
+					<Button className="wide" onClick={() => runGame(pick.app.appid)}>
+						Play in Steam
+					</Button>
+				</div>
+			)}
+		</>
+	);
 
-			<div className="top">
+	// ------------------------------------------------------------------ Big Picture tab
+	const inDialog = (body: ReactNode, extra = '') => (
+		<div className={`flt gamepad flt-dialog${extra}`}>
+			<style>{STYLES}</style>
+			{body}
+		</div>
+	);
+	useSteamModal(
+		embedded && filterOpen && !!lib,
+		(closeModal) =>
+			inDialog(
+				<SteamDialog
+					title="Family Library Filters"
+					closeModal={closeModal}
+					description={
+						<>
+							Choose which family games this tab shows.{' '}
+							{rows.length.toLocaleString()} of {(lib?.apps.length ?? 0).toLocaleString()} games match.
+						</>
+					}
+				>
+					<Focusable className="fd-rows" flow-children="column">
+						{chips.map((c) => (
+							<RadioRow
+								key={c.label}
+								selected={mode === c.mode && n === c.n}
+								onSelect={() => setFilter(c.mode, c.n)}
+								label={c.label}
+								count={c.value}
+							/>
+						))}
+					</Focusable>
+					<FilterBlock title="Search">
+						<div className="field search">
+							<TextField {...placeholder('Search games')} bShowClearAction value={query} onChange={(e) => setQuery(e.target.value)} />
+						</div>
+					</FilterBlock>
+					<FilterBlock title="Exact copy count">
+						<div className="custom-row">
+							<span>Show games with</span>
+							<div className="field dd mode">
+								<Dropdown
+									rgOptions={MODE_OPTIONS}
+									selectedOption={mode}
+									menuLabel="Show games with"
+									strDefaultLabel={MODE_OPTIONS.find((o) => o.data === mode)?.text}
+									onChange={(o) => setMode(o.data as Mode)}
+								/>
+							</div>
+							<div className="field num">
+								<TextField
+									mustBeNumeric
+									rangeMin={0}
+									aria-label="Number of copies"
+									value={String(n)}
+									onChange={(e) => setN(parseInt(e.target.value, 10) || 0)}
+								/>
+							</div>
+							<span>copies</span>
+						</div>
+					</FilterBlock>
+					{lib && (
+						<FilterBlock title="Owned by">
+							{memberOrder.map((id) => (
+								<CheckRow
+									key={id}
+									checked={!!ownerSel?.has(id)}
+									onChange={(on) => toggleOwner(id, on)}
+									label={lib.members[id] || id}
+									count={counts[id] || 0}
+								/>
+							))}
+							{ownerSel && (
+								<Focusable className="fd-check fd-action" onActivate={() => setOwnerSel(null)}>
+									Show every owner
+								</Focusable>
+							)}
+						</FilterBlock>
+					)}
+				</SteamDialog>,
+				' flt-filters',
+			),
+		() => setFilterOpen(false),
+		dialogParent,
+	);
+	useSteamModal(
+		embedded && pickOpen && !!lib,
+		(closeModal) =>
+			inDialog(
+				<SteamDialog title="Pick a random game" closeModal={closeModal}>
+					<Focusable className="d-actions" flow-children="row">
+						<Button primary disabled={picking} onClick={onPick}>
+							{pick?.kind === 'app' ? 'Pick again' : 'Pick a game'}
+						</Button>
+					</Focusable>
+					{pickResult}
+					<FilterBlock title="Options">{pickOptions}</FilterBlock>
+				</SteamDialog>,
+			),
+		() => setPickOpen(false),
+		dialogParent,
+	);
+	const startPick = (e?: any) => {
+		pressed(e);
+		setPickOpen(true);
+		onPick();
+	};
+	const showSortMenu = (target?: EventTarget) =>
+		showContextMenu(
+			<Menu label="Sort by">
+				{SORT_OPTIONS.map((o) => (
+					<MenuItem key={o.data} onSelected={() => onSort(o.data)}>
+						{o.data === `${sortKey}:${sortDir}` ? `${o.text} (current)` : o.text}
+					</MenuItem>
+				))}
+			</Menu>,
+			target ?? dialogParent(),
+		);
+	const showOptionsMenu = (target?: EventTarget) =>
+		showContextMenu(
+			<Menu label="Family Library">
+				<MenuItem disabled={!lib || picking} onSelected={startPick}>
+					Pick a random game
+				</MenuItem>
+				<MenuItem disabled={!lib} onSelected={loadSizesForShown}>
+					{sizeJob ? 'Stop loading sizes' : 'Load sizes for shown games'}
+				</MenuItem>
+				<MenuItem disabled={!!sizeJob || picking} onSelected={onClearSizes}>
+					Clear saved sizes
+				</MenuItem>
+				<MenuItem disabled={!lib} onSelected={exportCsv}>
+					Export CSV
+				</MenuItem>
+				<MenuItem onSelected={() => start(undefined, { fresh: true })}>Refresh</MenuItem>
+				<MenuItem onSelected={() => showSettingsDialog(dialogParent())}>Settings</MenuItem>
+				{supportReady && <MenuItem onSelected={() => openSupport('footer')}>Support this project</MenuItem>}
+			</Menu>,
+			target ?? dialogParent(),
+		);
+	// Remembers the element a controller button was pressed on, for dialogs and menus to open from.
+	const pressed = (e?: any) => {
+		const t: EventTarget | undefined = e?.currentTarget ?? e?.target ?? undefined;
+		if (t) pressedOn.current = t;
+		return t;
+	};
+	const openFilters = (e?: any) => {
+		pressed(e);
+		if (lib) setFilterOpen(true);
+	};
+	// In the tab, move focus to the first game once the library loads (or reloads), instead of
+	// leaving it on whatever was focusable while it loaded.
+	useEffect(() => {
+		if (!embedded || view.kind !== 'library' || !lib) return undefined;
+		const frame = requestAnimationFrame(() => {
+			const tile = anchor.current?.parentElement?.querySelector<HTMLElement>('.g-grid .tile');
+			tile?.focus();
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [embedded, view.kind, lib]);
+
+	const padButtons = embedded
+		? {
+			onSecondaryButton: openFilters,
+			onSecondaryActionDescription: 'Filter',
+			onOptionsButton: (e: any) => showSortMenu(pressed(e)),
+			onOptionsActionDescription: 'Sort by',
+			onMenuButton: (e: any) => showOptionsMenu(pressed(e)),
+			onMenuActionDescription: 'Options',
+		}
+		: {};
+	// The tab's header sits outside this page, so it reaches these through tabActions.
+	useEffect(() => {
+		if (!embedded) return undefined;
+		tabActions.filter = openFilters;
+		tabActions.sort = (e) => showSortMenu(pressed(e));
+		tabActions.menu = (e) => showOptionsMenu(pressed(e));
+		return () => {
+			tabActions.filter = tabActions.sort = tabActions.menu = undefined;
+		};
+	});
+	const activeFilters = [
+		query && `"${query}"`,
+		!(mode === 'gte' && n === 0) && `${MODE_OPTIONS.find((o) => o.data === mode)?.text} ${n} ${n === 1 ? 'copy' : 'copies'}`,
+		ownerSel && `owned by ${[...ownerSel].map((id) => lib?.members[id] || id).join(' or ')}`,
+	].filter(Boolean);
+
+	return (
+		<Focusable className={['flt', gamepad && 'gamepad', embedded && 'embedded'].filter(Boolean).join(' ')} {...padButtons}>
+			<style>{STYLES}</style>
+			<span ref={anchor} hidden />
+
+			{!embedded && <div className="top">
 				<Focusable className="top-inner" flow-children="row">
-					<LogoTile className="logo" />
+					{!embedded && <LogoTile className="logo" />}
 					<div className="titles">
-						<h1>Family Library Tools</h1>
+						{!embedded && <h1>Family Library Tools</h1>}
 						<div className="sub">{lib?.groupName || 'Steam Family library'}</div>
 					</div>
 					{supportReady && (
@@ -528,7 +832,7 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 						<Button onClick={() => start(undefined, { fresh: true })}>Refresh</Button>
 					)}
 				</Focusable>
-			</div>
+			</div>}
 
 			<div className="body">
 				{view.kind === 'status' && (
@@ -546,8 +850,17 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 						)}
 						{view.tip && (
 							<p className="tip">
-								Want this page to open instantly? Turn on <b>Load my family library when Steam starts</b> under
-								Family Library Tools in the Millennium plugin menu.
+								{embedded ? (
+									<>
+										Want this tab to open instantly? Press the menu button, choose <b>Settings</b> and turn on{' '}
+										<b>Load my family library when Steam starts</b>.
+									</>
+								) : (
+									<>
+										Want this page to open instantly? Turn on <b>Load my family library when Steam starts</b> under
+										Family Library Tools in the Millennium plugin menu.
+									</>
+								)}
 							</p>
 						)}
 					</section>
@@ -582,7 +895,47 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 					</section>
 				)}
 
-				{view.kind === 'library' && lib && (
+				{view.kind === 'library' && lib && embedded && (
+					<Focusable className="grid-view" flow-children="column">
+						<Focusable className="g-bar" flow-children="row">
+							<Button primary disabled={picking} onClick={startPick}>
+								Pick a random game
+							</Button>
+							<span className="g-summary">
+								{rows.length.toLocaleString()} of {lib.apps.length.toLocaleString()} games
+								{activeFilters.length ? `: ${activeFilters.join(', ')}` : ` in ${lib.groupName || 'your family'}`}
+							</span>
+							<span className="spacer" />
+							{(sizeJob || sizeProgress || exportMsg) && (
+								<span className="muted progress">
+									{sizeJob && <Spinner className="spinner" />}
+									{sizeProgress || exportMsg}
+								</span>
+							)}
+							{supportReady && (
+								<span className="g-support">
+									<TextLink onActivate={() => openSupport('header')}>Support this project</TextLink>
+									{supportNoteEl('header')}
+								</span>
+							)}
+						</Focusable>
+						<Focusable className="g-grid" flow-children="grid">
+							{rows.map((a) => (
+								<Tile
+									key={a.appid}
+									appid={a.appid}
+									name={a.name}
+									copies={a.copies}
+									owners={a.owners}
+									size={formatSize(sizes().known(a.appid))}
+								/>
+							))}
+						</Focusable>
+						{!rows.length && <p className="status">No games match these filters. Press X to change them.</p>}
+					</Focusable>
+				)}
+
+				{view.kind === 'library' && lib && !embedded && (
 					<Focusable className="layout" flow-children="row">
 						<Focusable className="main" flow-children="column">
 							<Focusable className="searchbar" flow-children="row">
@@ -638,107 +991,13 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 								<Button primary className="wide" disabled={picking} onClick={onPick}>
 									{pick?.kind === 'app' ? 'Pick again' : 'Pick a random game'}
 								</Button>
-								<Check checked={sizeOn} onChange={setSizeOn}>
-									Max install size
-								</Check>
-								<div className={`size-row${sizeOn ? '' : ' muted'}`}>
-									<span>Up to</span>
-									<div className="field num">
-										<TextField
-											mustBeNumeric
-											rangeMin={0}
-											disabled={!sizeOn}
-											aria-label="Maximum install size in GB"
-											value={sizeMax}
-											onChange={(e) => setSizeMax(e.target.value)}
-										/>
-									</div>
-									<span>GB</span>
-								</div>
-								<Check checked={allowUnknown} disabled={!sizeOn} onChange={setAllowUnknown}>
-									Allow unknown sizes
-								</Check>
-								<p className="hint">Picks from the games currently shown, so search, copy count and owner filters all apply.</p>
-
-								{pick?.kind === 'msg' && (
-									<div className="pick-result msg">
-										{picking && <Spinner className="spinner" />}
-										{pick.text}
-									</div>
-								)}
-								{pick?.kind === 'app' && (
-									<div className="pick-result">
-										<Capsule appid={pick.app.appid} kind="header" />
-										<TextLink className="pick-title" onActivate={() => openStorePage(pick.app.appid)}>
-											{pick.app.name}
-										</TextLink>
-										<div className="meta">
-											{[
-												`${pick.app.copies} ${pick.app.copies === 1 ? 'copy' : 'copies'}`,
-												`owned by ${pick.app.owners.join(', ')}`,
-												(() => {
-													const s = formatSize(sizes().known(pick.app.appid));
-													return s && s !== '?' ? `about ${s}` : '';
-												})(),
-											]
-												.filter(Boolean)
-												.join(' · ')}
-										</div>
-										<Button className="wide" onClick={() => runGame(pick.app.appid)}>
-											Play in Steam
-										</Button>
-									</div>
-								)}
+								{pickOptions}
+								{pickResult}
 							</Section>
 
-							<Section title="Narrow by copies">
-								{chips.map((c) => (
-									<Check
-										key={c.label}
-										checked={mode === c.mode && n === c.n}
-										onChange={(on) => (on ? setFilter(c.mode, c.n) : setFilter('gte', 0))}
-									>
-										<Counted count={c.value}>{c.label}</Counted>
-									</Check>
-								))}
-								<div className="custom">
-									<span>Show games with</span>
-									<div className="custom-row">
-										<div className="field dd mode">
-											<Dropdown
-												rgOptions={MODE_OPTIONS}
-												selectedOption={mode}
-												menuLabel="Show games with"
-												strDefaultLabel={MODE_OPTIONS.find((o) => o.data === mode)?.text}
-												onChange={(o) => setMode(o.data as Mode)}
-											/>
-										</div>
-										<div className="field num">
-											<TextField
-												mustBeNumeric
-												rangeMin={0}
-												aria-label="Number of copies"
-												value={String(n)}
-												onChange={(e) => setN(parseInt(e.target.value, 10) || 0)}
-											/>
-										</div>
-										<span>copies</span>
-									</div>
-								</div>
-							</Section>
+							<Section title="Narrow by copies">{copiesFilters}</Section>
 
-							<Section title="Narrow by owner">
-								{memberOrder.map((id) => (
-									<Check key={id} checked={!!ownerSel?.has(id)} onChange={(on) => toggleOwner(id, on)}>
-										<Counted count={counts[id] || 0}>{lib.members[id] || id}</Counted>
-									</Check>
-								))}
-								{ownerSel && (
-									<TextLink className="side-link" onActivate={() => setOwnerSel(null)}>
-										Show every owner
-									</TextLink>
-								)}
-							</Section>
+							<Section title="Narrow by owner">{ownerFilters}</Section>
 
 							<Section title="Install sizes" startClosed>
 								<Button className="wide" onClick={loadSizesForShown}>
@@ -777,6 +1036,6 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 					</span>
 				)}
 			</footer>
-		</div>
+		</Focusable>
 	);
 }
