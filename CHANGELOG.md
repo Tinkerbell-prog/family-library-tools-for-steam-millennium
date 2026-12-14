@@ -3,7 +3,7 @@
 ## Unreleased
 
 First version of the Millennium plugin, built on the shared core from
-[family-library-tools-for-steam](https://github.com/tinkerbell-prog/family-library-tools-for-steam) v1.0.0.
+[family-library-tools-for-steam](https://github.com/tinkerbell-prog/family-library-tools-for-steam) v1.0.1.
 
 - Family Library page inside the Steam window, opened from a **Family Library** button under the
   search box in your library, or from the plugin's panel in Millennium. In Big Picture mode it is

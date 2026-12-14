@@ -19,6 +19,8 @@ games you own enough copies of.
 
 ![The Family Library page in the Steam client, showing games with their copy counts, owners and install sizes, next to the copy and owner filters](assets/family-library.png)
 
+![The Family Library tab in Big Picture mode, showing family games as tiles with their copy counts, and controller hints for filtering, sorting and options](assets/big-picture.jpg)
+
 The same tools are available as a [browser extension](https://github.com/tinkerbell-prog/family-library-tools-for-steam)
 for Chrome, Brave, Edge and Firefox. Both are built on the same shared code.
 
@@ -34,6 +36,8 @@ Family Library Tools is not affiliated with or endorsed by Valve or Steam.
    page searched to that game. You can also open
    the page from the Millennium plugin menu: choose **Family Library Tools**, then
    **Open Family Library**.
+
+   ![The Family Library button under the search box in the Steam library sidebar](assets/library-button.png)
 
 ## Support
 
