@@ -5,12 +5,12 @@ import {
 	DialogButton,
 	DialogButtonPrimary,
 	type DialogButtonProps,
+	DialogCheckbox,
 	Dropdown,
 	Focusable,
 	Spinner,
 	TextField,
 	type TextFieldProps,
-	Toggle,
 } from 'millennium';
 import {
 	parseLoginValue,
@@ -22,7 +22,7 @@ import { background, clearSavedSizes, family, sizes } from './shared';
 import { getSettings } from './settings';
 import { openExternal, openFolder, openStorePage, runGame } from './steam-links';
 import { PLUGIN_VERSION, SUPPORT_TEXT, SUPPORT_URL } from './config';
-import { STYLES } from './styles';
+import { MENU_STYLES, STYLES } from './styles';
 import { LogoTile } from './logo';
 
 type FamilyApp = { appid: number; name: string; copies: number; ownerIds: string[]; owners: string[] };
@@ -47,12 +47,62 @@ const PROGRESS: Record<string, string> = {
 	library: 'Loading the shared library...',
 	names: 'Looking up member names...',
 };
-const SORT_LABELS: Record<SortKey, string> = { name: 'Game', copies: 'Copies', size: 'Size' };
-const MODE_OPTIONS: { data: Mode; label: string }[] = [
-	{ data: 'gte', label: 'at least' },
-	{ data: 'eq', label: 'exactly' },
-	{ data: 'lte', label: 'at most' },
-];
+
+// Steam draws a Dropdown's options in its own menu, outside this page and often in a separate
+// popup window, so the page's styles cannot reach it. Each option label marks its menu when it
+// appears and adds a small stylesheet to that menu's document. The rules only match menus marked
+// this way, so Steam's other menus keep their look.
+function markMenu(el: HTMLElement | null) {
+	if (!el || el.closest('.flt')) return; // the label shown on the dropdown button itself
+	const doc = el.ownerDocument;
+	if (!doc.getElementById('flt-menu-style')) {
+		const style = doc.createElement('style');
+		style.id = 'flt-menu-style';
+		style.textContent = MENU_STYLES;
+		doc.head.appendChild(style);
+	}
+	// The option's row is the ancestor that sits in a list holding all the options.
+	let item: HTMLElement | null = el;
+	while (item?.parentElement && item.parentElement.querySelectorAll('.flt-opt').length < 2) item = item.parentElement;
+	const list = item?.parentElement;
+	if (!item || !list || list === doc.body) return;
+	item.classList.add('flt-mi');
+	// Of the menu's own wrappers (stopping before anything that holds more than the menu), find
+	// the ones Steam paints. The outermost takes the store's look and the rest go clear.
+	const painted: HTMLElement[] = [list];
+	const view = doc.defaultView;
+	for (let up = list.parentElement; up && up !== doc.body && (up.textContent || '').length - (list.textContent || '').length < 40; up = up.parentElement) {
+		const cs = view?.getComputedStyle(up);
+		if (cs && (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none')) {
+			painted.push(up);
+		}
+	}
+	for (const node of painted) node.classList.add('flt-menu');
+	painted[painted.length - 1].classList.add('flt-menu-root');
+}
+
+const options = <T,>(list: [T, string][]) =>
+	list.map(([data, text]) => ({
+		data,
+		text,
+		label: (
+			<span className="flt-opt" ref={markMenu}>
+				{text}
+			</span>
+		),
+	}));
+const SORT_OPTIONS = options<string>([
+	['copies:-1', 'Most copies'],
+	['copies:1', 'Fewest copies'],
+	['name:1', 'Name'],
+	['size:1', 'Smallest install'],
+	['size:-1', 'Largest install'],
+]);
+const MODE_OPTIONS = options<Mode>([
+	['gte', 'at least'],
+	['eq', 'exactly'],
+	['lte', 'at most'],
+]);
 const supportReady = /^https:\/\//.test(SUPPORT_URL) && !SUPPORT_URL.includes('YOUR_');
 
 function Capsule({ appid, kind = 'capsule_184x69' }: { appid: number; kind?: string }) {
@@ -72,9 +122,45 @@ function Capsule({ appid, kind = 'capsule_184x69' }: { appid: number; kind?: str
 // but the generated types leave it out.
 const placeholder = (text: string) => ({ placeholder: text }) as Partial<TextFieldProps>;
 
-// Steam's dialog button; primary gets the highlighted style.
-function Button({ primary, className = 'btn', ...props }: { primary?: boolean } & DialogButtonProps) {
-	return primary ? <DialogButtonPrimary className={className} {...props} /> : <DialogButton className={className} {...props} />;
+// Steam's dialog button, styled like the store's buttons; primary gets the highlighted style.
+function Button({ primary, className = '', ...props }: { primary?: boolean } & DialogButtonProps) {
+	return primary ? (
+		<DialogButtonPrimary className={`btn primary ${className}`} {...props} />
+	) : (
+		<DialogButton className={`btn ${className}`} {...props} />
+	);
+}
+
+// Steam's checkbox in a row that lights up when checked, like the store's filter lists.
+function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+	return (
+		<div className={`cb${checked ? ' on' : ''}${disabled ? ' off' : ''}`}>
+			<DialogCheckbox controlled checked={checked} disabled={disabled} onChange={onChange} label={children} bottomSeparator="none" />
+		</div>
+	);
+}
+
+// A filter name with its game count after it, like the store's tag list.
+function Counted({ count, children }: { count: number; children: ReactNode }) {
+	return (
+		<span className="cb-label">
+			<span>{children}</span>
+			<i className="count">{count.toLocaleString()}</i>
+		</span>
+	);
+}
+
+// A titled block in the sidebar, like the store's "Narrow by" sections. Clicking the title folds it.
+function Section({ title, startClosed, children }: { title: string; startClosed?: boolean; children: ReactNode }) {
+	const [open, setOpen] = useState(!startClosed);
+	return (
+		<Focusable className={`side-block${open ? '' : ' closed'}`} flow-children="column">
+			<Focusable className="side-head" onActivate={() => setOpen((o) => !o)}>
+				{title}
+			</Focusable>
+			{open && <div className="side-body">{children}</div>}
+		</Focusable>
+	);
 }
 
 // Text that acts like a link. Steam's onActivate fires for both mouse clicks and the
@@ -87,9 +173,8 @@ function TextLink({ onActivate, className, children }: { onActivate: () => void;
 	);
 }
 
-// onBack is set when the view is shown as a page in the Steam window rather than a pop-out.
 // initialQuery pre-fills the search (from the game right-click menu) and shows every copy count.
-export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => void; initialQuery?: string } = {}) {
+export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } = {}) {
 	const [view, setView] = useState<View>({ kind: 'status', message: 'Loading...' });
 	const [lib, setLib] = useState<FamilyLibraryData | null>(null);
 	const [pasted, setPasted] = useState<Session | null>(null); // manual fallback, memory only
@@ -99,7 +184,6 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 	const [ownerSel, setOwnerSel] = useState<Set<string> | null>(null);
 	const [sortKey, setSortKey] = useState<SortKey>('copies');
 	const [sortDir, setSortDir] = useState<1 | -1>(-1);
-	const [ownersOpen, setOwnersOpen] = useState(false);
 	const [sizeOn, setSizeOn] = useState(false);
 	const [sizeMax, setSizeMax] = useState('5');
 	const [allowUnknown, setAllowUnknown] = useState(false);
@@ -113,7 +197,6 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 	const [supportNote, setSupportNote] = useState<'header' | 'footer' | null>(null);
 	const supportTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const unmounted = useRef(false);
-	const ownersRef = useRef<HTMLDivElement>(null);
 
 	const refreshSizes = () => setSizeVersion((v) => v + 1);
 
@@ -233,25 +316,6 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	// Close the owner popup on a click outside it or Escape (in whichever window this renders).
-	useEffect(() => {
-		if (!ownersOpen) return undefined;
-		const doc = ownersRef.current?.ownerDocument;
-		if (!doc) return undefined;
-		const onDown = (e: MouseEvent) => {
-			if (!ownersRef.current?.contains(e.target as Node)) setOwnersOpen(false);
-		};
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') setOwnersOpen(false);
-		};
-		doc.addEventListener('mousedown', onDown);
-		doc.addEventListener('keydown', onKey);
-		return () => {
-			doc.removeEventListener('mousedown', onDown);
-			doc.removeEventListener('keydown', onKey);
-		};
-	}, [ownersOpen]);
-
 	// ------------------------------------------------------------------ derived
 	const filters = { mode, n, query, ownerIds: ownerSel };
 	const shown: FamilyApp[] = lib ? filterApps(lib.apps, filters) : [];
@@ -269,20 +333,19 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		setN(value);
 	}
 
-	function onSort(key: SortKey) {
-		if (sortKey === key) setSortDir((d) => (d === 1 ? -1 : 1));
-		else {
-			setSortKey(key);
-			setSortDir(key === 'copies' ? -1 : 1);
-		}
+	function onSort(value: string) {
+		const [key, dir] = value.split(':');
+		setSortKey(key as SortKey);
+		setSortDir(dir === '1' ? 1 : -1);
 	}
 
+	// Like the store's tag filters: nothing checked shows everyone's games, and each checked
+	// member narrows to the games any of them own.
 	function toggleOwner(id: string, on: boolean) {
-		if (!lib) return;
-		const next = new Set(ownerSel ?? lib.memberIds);
+		const next = new Set(ownerSel ?? []);
 		if (on) next.add(id);
 		else next.delete(id);
-		setOwnerSel(next.size === lib.memberIds.length ? null : next);
+		setOwnerSel(next.size ? next : null);
 	}
 
 	async function loadSizesForShown() {
@@ -395,38 +458,30 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		]
 		: [];
 
-	const sortHeader = (key: SortKey, className?: string) => (
-		<th className={className}>
-			<TextLink className="th-link" onActivate={() => onSort(key)}>
-				{SORT_LABELS[key]}
-				{key === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}
-			</TextLink>
-		</th>
-	);
-
 	const loading = view.kind === 'status' && !view.error && !view.actions?.length;
 
 	return (
 		<div className="flt">
 			<style>{STYLES}</style>
 
-			<Focusable className="top" flow-children="row">
-				{onBack && <Button onClick={onBack}>Back</Button>}
-				<LogoTile className="logo" />
-				<div className="titles">
-					<h1>Family Library Tools</h1>
-					<div className="sub">{lib?.groupName || 'Steam Family library'}</div>
-				</div>
-				{supportReady && (
-					<span>
-						<TextLink onActivate={() => openSupport('header')}>Support this project</TextLink>
-						{supportNoteEl('header')}
-					</span>
-				)}
-				{view.kind !== 'paste' && (lib || view.kind === 'status') && (
-					<Button onClick={() => start(undefined, { fresh: true })}>Refresh</Button>
-				)}
-			</Focusable>
+			<div className="top">
+				<Focusable className="top-inner" flow-children="row">
+					<LogoTile className="logo" />
+					<div className="titles">
+						<h1>Family Library Tools</h1>
+						<div className="sub">{lib?.groupName || 'Steam Family library'}</div>
+					</div>
+					{supportReady && (
+						<span>
+							<TextLink onActivate={() => openSupport('header')}>Support this project</TextLink>
+							{supportNoteEl('header')}
+						</span>
+					)}
+					{view.kind !== 'paste' && (lib || view.kind === 'status') && (
+						<Button onClick={() => start(undefined, { fresh: true })}>Refresh</Button>
+					)}
+				</Focusable>
+			</div>
 
 			<div className="body">
 				{view.kind === 'status' && (
@@ -481,186 +536,183 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 				)}
 
 				{view.kind === 'library' && lib && (
-					<section>
-						<Focusable className="chips" flow-children="row">
-							{chips.map((c) => (
-								<Button key={c.label} primary={mode === c.mode && n === c.n} className="btn chip" onClick={() => setFilter(c.mode, c.n)}>
-									<b>{c.value}</b>
-									{c.label}
-								</Button>
-							))}
-						</Focusable>
-
-						<Focusable className="controls" flow-children="row">
-							<span>Show games with</span>
-							<div className="field mode">
-								<Dropdown
-									rgOptions={MODE_OPTIONS}
-									selectedOption={mode}
-									menuLabel="Show games with"
-									strDefaultLabel={MODE_OPTIONS.find((o) => o.data === mode)?.label}
-									onChange={(o) => setMode(o.data as Mode)}
-								/>
-							</div>
-							<div className="field num">
-								<TextField
-									mustBeNumeric
-									rangeMin={0}
-									aria-label="Number of copies"
-									value={String(n)}
-									onChange={(e) => setN(parseInt(e.target.value, 10) || 0)}
-								/>
-							</div>
-							<span>copies</span>
-							<div className="field search">
-								<TextField {...placeholder('Search games')} bShowClearAction value={query} onChange={(e) => setQuery(e.target.value)} />
-							</div>
-							<Button onClick={exportCsv}>Export CSV</Button>
-							<span className="muted">{exportMsg}</span>
-							<span className="count muted">
-								{rows.length} of {lib.apps.length} games
-							</span>
-						</Focusable>
-
-						<Focusable className="picker" flow-children="row">
-							<Button primary disabled={picking} onClick={onPick}>
-								Pick a random game
-							</Button>
-							<span className="check">
-								<Toggle value={sizeOn} onChange={setSizeOn} />
-								<span>Max install size</span>
-							</span>
-							<div className="field num">
-								<TextField
-									mustBeNumeric
-									rangeMin={0}
-									disabled={!sizeOn}
-									aria-label="Maximum install size in GB"
-									value={sizeMax}
-									onChange={(e) => setSizeMax(e.target.value)}
-								/>
-							</div>
-							<span className={sizeOn ? '' : 'muted'}>GB</span>
-							<span className="check">
-								<Toggle value={allowUnknown} disabled={!sizeOn} onChange={setAllowUnknown} />
-								<span className={sizeOn ? '' : 'muted'}>Allow unknown sizes</span>
-							</span>
-							<span className="spacer" />
-							<Button onClick={loadSizesForShown}>{sizeJob ? 'Stop' : 'Load sizes for shown games'}</Button>
-							<Button disabled={!!sizeJob || picking} onClick={onClearSizes}>
-								Clear saved sizes
-							</Button>
-							<span className="muted progress">
-								{sizeJob && <Spinner className="spinner" />}
-								{sizeProgress}
-							</span>
-						</Focusable>
-						<p className="hint muted">
-							The picker chooses from the games currently shown, so search, copy count and owner filters all apply. Sizes
-							come from each game's listed storage requirement on its store page, so they are estimates. They are saved on
-							this computer for 30 days.
-						</p>
-
-						{pick?.kind === 'msg' && (
-							<div className="pick-result msg">
-								{picking && <Spinner className="spinner" />}
-								{pick.text}
-							</div>
-						)}
-						{pick?.kind === 'app' && (
-							<div className="pick-result">
-								<Capsule appid={pick.app.appid} kind="header" />
-								<div>
-									<h3>
-										<TextLink className="pick-title" onActivate={() => openStorePage(pick.app.appid)}>
-											{pick.app.name}
-										</TextLink>
-									</h3>
-									<div className="meta">
-										{[
-											`${pick.app.copies} ${pick.app.copies === 1 ? 'copy' : 'copies'}`,
-											`owned by ${pick.app.owners.join(', ')}`,
-											(() => {
-												const s = formatSize(sizes().known(pick.app.appid));
-												return s && s !== '?' ? `about ${s}` : '';
-											})(),
-										]
-											.filter(Boolean)
-											.join(' · ')}
-									</div>
-									<Focusable className="btns" flow-children="row">
-										<Button primary disabled={picking} onClick={onPick}>
-											Pick again
-										</Button>
-										<Button onClick={() => runGame(pick.app.appid)}>Play in Steam</Button>
-									</Focusable>
+					<Focusable className="layout" flow-children="row">
+						<Focusable className="main" flow-children="column">
+							<Focusable className="searchbar" flow-children="row">
+								<div className="field search">
+									<TextField {...placeholder('Search games')} bShowClearAction value={query} onChange={(e) => setQuery(e.target.value)} />
 								</div>
-							</div>
-						)}
+								<span className="spacer" />
+								<span className="muted">Sort by</span>
+								<div className="field dd sort">
+									<Dropdown
+										rgOptions={SORT_OPTIONS}
+										selectedOption={`${sortKey}:${sortDir}`}
+										menuLabel="Sort by"
+										strDefaultLabel={SORT_OPTIONS.find((o) => o.data === `${sortKey}:${sortDir}`)?.text}
+										onChange={(o) => onSort(o.data as string)}
+									/>
+								</div>
+							</Focusable>
+							<Focusable className="resultsbar" flow-children="row">
+								<span>
+									{rows.length.toLocaleString()} of {lib.apps.length.toLocaleString()} games match your filters.
+								</span>
+								<span className="spacer" />
+								<span className="muted">{exportMsg}</span>
+								<Button onClick={exportCsv}>Export CSV</Button>
+							</Focusable>
 
-						<table>
-							<thead>
-								<tr>
-									{sortHeader('name')}
-									{sortHeader('copies', 'num')}
-									{sortHeader('size', 'size')}
-									<th className="owners-th">
-										<div className="owners-anchor" ref={ownersRef}>
-											<TextLink
-												className={`th-link menu-link${ownerSel ? ' filtered' : ''}${ownersOpen ? ' open' : ''}`}
-												onActivate={() => setOwnersOpen((o) => !o)}
-											>
-												{ownerSel ? `Owned by (${ownerSel.size} of ${lib.memberIds.length})` : 'Owned by'}
-											</TextLink>
-											{ownersOpen && (
-												<Focusable className="owners-pop" flow-children="column" onCancelButton={() => setOwnersOpen(false)}>
-													<div className="owners-title">Show games owned by</div>
-													<Focusable className="owners-actions" flow-children="row">
-														<Button onClick={() => setOwnerSel(null)}>Select all</Button>
-														<Button onClick={() => setOwnerSel(new Set())}>Clear</Button>
-													</Focusable>
-													<Focusable className="owners-grid" flow-children="column">
-														{memberOrder.map((id) => (
-															<span key={id} className="check owner">
-																<Toggle value={!ownerSel || ownerSel.has(id)} onChange={(on) => toggleOwner(id, on)} />
-																<span>{lib.members[id] || id}</span>
-																<span className="muted">{counts[id] || 0}</span>
-															</span>
-														))}
-													</Focusable>
-												</Focusable>
-											)}
-										</div>
-									</th>
-								</tr>
-							</thead>
-							<tbody>
+							<Focusable className="results" flow-children="column">
 								{rows.map((a) => {
 									const entry = sizes().known(a.appid);
 									return (
-										<tr key={a.appid}>
-											<td>
-												<div className="game">
-													<Capsule appid={a.appid} />
-													<TextLink className="game-name" onActivate={() => openStorePage(a.appid)}>
-														{a.name}
-													</TextLink>
-												</div>
-											</td>
-											<td>
-												<span className={`pill c${Math.min(a.copies, 3)}`}>{a.copies}</span>
-											</td>
-											<td className="size" title={entry && entry.gb === null ? 'No storage requirement listed on the store page' : undefined}>
+										<Focusable key={a.appid} className="result" onActivate={() => openStorePage(a.appid)}>
+											<Capsule appid={a.appid} />
+											<div className="r-main">
+												<div className="r-name">{a.name}</div>
+												<div className="r-owners">{a.owners.join(', ')}</div>
+											</div>
+											<div className="r-size" title={entry && entry.gb === null ? 'No storage requirement listed on the store page' : undefined}>
 												{formatSize(entry)}
-											</td>
-											<td className="owners">{a.owners.join(', ')}</td>
-										</tr>
+											</div>
+											<div className="r-copies">
+												<b>{a.copies}</b> {a.copies === 1 ? 'copy' : 'copies'}
+											</div>
+										</Focusable>
 									);
 								})}
-							</tbody>
-						</table>
-						{!rows.length && <p className="status">No games match these filters.</p>}
-					</section>
+							</Focusable>
+							{!rows.length && <p className="status">No games match these filters.</p>}
+						</Focusable>
+
+						<Focusable className="side" flow-children="column">
+							<Section title="Pick a random game" startClosed>
+								<Button primary className="wide" disabled={picking} onClick={onPick}>
+									{pick?.kind === 'app' ? 'Pick again' : 'Pick a random game'}
+								</Button>
+								<Check checked={sizeOn} onChange={setSizeOn}>
+									Max install size
+								</Check>
+								<div className={`size-row${sizeOn ? '' : ' muted'}`}>
+									<span>Up to</span>
+									<div className="field num">
+										<TextField
+											mustBeNumeric
+											rangeMin={0}
+											disabled={!sizeOn}
+											aria-label="Maximum install size in GB"
+											value={sizeMax}
+											onChange={(e) => setSizeMax(e.target.value)}
+										/>
+									</div>
+									<span>GB</span>
+								</div>
+								<Check checked={allowUnknown} disabled={!sizeOn} onChange={setAllowUnknown}>
+									Allow unknown sizes
+								</Check>
+								<p className="hint">Picks from the games currently shown, so search, copy count and owner filters all apply.</p>
+
+								{pick?.kind === 'msg' && (
+									<div className="pick-result msg">
+										{picking && <Spinner className="spinner" />}
+										{pick.text}
+									</div>
+								)}
+								{pick?.kind === 'app' && (
+									<div className="pick-result">
+										<Capsule appid={pick.app.appid} kind="header" />
+										<TextLink className="pick-title" onActivate={() => openStorePage(pick.app.appid)}>
+											{pick.app.name}
+										</TextLink>
+										<div className="meta">
+											{[
+												`${pick.app.copies} ${pick.app.copies === 1 ? 'copy' : 'copies'}`,
+												`owned by ${pick.app.owners.join(', ')}`,
+												(() => {
+													const s = formatSize(sizes().known(pick.app.appid));
+													return s && s !== '?' ? `about ${s}` : '';
+												})(),
+											]
+												.filter(Boolean)
+												.join(' · ')}
+										</div>
+										<Button className="wide" onClick={() => runGame(pick.app.appid)}>
+											Play in Steam
+										</Button>
+									</div>
+								)}
+							</Section>
+
+							<Section title="Narrow by copies">
+								{chips.map((c) => (
+									<Check
+										key={c.label}
+										checked={mode === c.mode && n === c.n}
+										onChange={(on) => (on ? setFilter(c.mode, c.n) : setFilter('gte', 0))}
+									>
+										<Counted count={c.value}>{c.label}</Counted>
+									</Check>
+								))}
+								<div className="custom">
+									<span>Show games with</span>
+									<div className="custom-row">
+										<div className="field dd mode">
+											<Dropdown
+												rgOptions={MODE_OPTIONS}
+												selectedOption={mode}
+												menuLabel="Show games with"
+												strDefaultLabel={MODE_OPTIONS.find((o) => o.data === mode)?.text}
+												onChange={(o) => setMode(o.data as Mode)}
+											/>
+										</div>
+										<div className="field num">
+											<TextField
+												mustBeNumeric
+												rangeMin={0}
+												aria-label="Number of copies"
+												value={String(n)}
+												onChange={(e) => setN(parseInt(e.target.value, 10) || 0)}
+											/>
+										</div>
+										<span>copies</span>
+									</div>
+								</div>
+							</Section>
+
+							<Section title="Narrow by owner">
+								{memberOrder.map((id) => (
+									<Check key={id} checked={!!ownerSel?.has(id)} onChange={(on) => toggleOwner(id, on)}>
+										<Counted count={counts[id] || 0}>{lib.members[id] || id}</Counted>
+									</Check>
+								))}
+								{ownerSel && (
+									<TextLink className="side-link" onActivate={() => setOwnerSel(null)}>
+										Show every owner
+									</TextLink>
+								)}
+							</Section>
+
+							<Section title="Install sizes" startClosed>
+								<Button className="wide" onClick={loadSizesForShown}>
+									{sizeJob ? 'Stop' : 'Load sizes for shown games'}
+								</Button>
+								<Button className="wide" disabled={!!sizeJob || picking} onClick={onClearSizes}>
+									Clear saved sizes
+								</Button>
+								{(sizeJob || sizeProgress) && (
+									<div className="muted progress">
+										{sizeJob && <Spinner className="spinner" />}
+										{sizeProgress}
+									</div>
+								)}
+								<p className="hint">
+									Sizes come from each game's listed storage requirement on its store page, so they are estimates. They
+									are saved on this computer for 30 days.
+								</p>
+							</Section>
+						</Focusable>
+					</Focusable>
 				)}
 			</div>
 

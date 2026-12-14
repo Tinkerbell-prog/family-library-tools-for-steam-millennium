@@ -3,7 +3,7 @@
 // right-click menu, and a panel in Millennium's plugin menu that opens the page and holds the
 // optional background loading settings.
 import { useEffect, useState } from 'react';
-import { definePlugin, DialogButton, Field, Navigation, routerHook, Toggle } from 'millennium';
+import { definePlugin, DialogButton, Field, routerHook, Toggle } from 'millennium';
 import { FamilyLibrary } from './FamilyLibrary';
 import { LogoMark } from './logo';
 import { PANEL_STYLES } from './styles';
@@ -17,7 +17,7 @@ const FamilyLibraryPage = () => {
 	useEffect(() => onRequest(setReq), []);
 	return (
 		<div className="flt-page">
-			<FamilyLibrary key={req.seq} initialQuery={req.query} onBack={() => Navigation.NavigateBack()} />
+			<FamilyLibrary key={req.seq} initialQuery={req.query} />
 		</div>
 	);
 };
