@@ -15,6 +15,8 @@ export const STYLES = `
 /* Header band like the store's "All Products": lined up with the results, on a blue band that
    fades out at both ends. */
 .flt .top { padding:12px 24px 0; }
+/* Big Picture's header bar floats over the top of the page. */
+.flt.gamepad .top { padding-top:calc(var(--basicui-header-height, 64px) + 12px); }
 .flt .top-inner { display:flex; align-items:center; gap:14px; max-width:1240px; margin:0 auto; padding:16px 0;
   background:linear-gradient(90deg, rgba(35,63,92,0) 0%, #233f5c 25%, #233f5c 75%, rgba(35,63,92,0) 100%); }
 .flt .logo { flex:none; }
@@ -146,16 +148,27 @@ button.flt-open-btn.flt-open-btn { width:auto; min-width:0; max-width:100%; padd
 `;
 
 // Styles for this page's dropdown menus, which Steam draws outside the page (see markMenu in
-// FamilyLibrary.tsx). Modeled on the store's dropdowns: a flat blue list with a lighter hover.
-// Only menus marked flt-menu match, and !important is needed to outrank Steam's menu styles.
+// FamilyLibrary.tsx). Modeled on the store's dropdowns: on the desktop a compact blue list with a
+// lighter hover; in Big Picture Steam's controller-sized rows in the store's darker blue, without the Cancel row. Only
+// menus marked data-flt-* match, and !important is needed to outrank Steam's menu styles.
 export const MENU_STYLES = `
-.flt-menu { background:transparent !important; border:none !important; border-radius:0 !important;
-  box-shadow:none !important; padding:0 !important; margin:0 !important; }
-.flt-menu-root { background:#417a9b !important; box-shadow:0 0 12px #000 !important; padding:2px 0 !important; }
-.flt-mi { background:transparent !important; color:#dcdedf !important; padding:3px 10px !important; margin:0 !important;
-  min-height:0 !important; border:none !important; border-radius:0 !important;
+[data-flt-menu] { background:transparent !important; box-shadow:none !important; }
+[data-flt-root="desktop"], [data-flt-root="desktop"] [data-flt-menu] { border:none !important; border-radius:0 !important;
+  padding:0 !important; margin:0 !important; }
+[data-flt-root="desktop"] { background:#417a9b !important; box-shadow:0 0 12px #000 !important; padding:2px 0 !important; }
+[data-flt-root="desktop"] [data-flt-mi] { background:transparent !important; color:#dcdedf !important; padding:3px 10px !important;
+  margin:0 !important; min-height:0 !important; border:none !important; border-radius:0 !important;
   font-family:"Motiva Sans", Arial, Helvetica, sans-serif !important; font-size:13px !important; font-weight:400 !important;
   line-height:16px !important; }
-.flt-mi * { color:inherit !important; font:inherit !important; }
-.flt-mi:hover, .flt-mi:focus, .flt-mi.gpfocus { background:#67c1f5 !important; color:#fff !important; }
+[data-flt-root="desktop"] [data-flt-mi] * { color:inherit !important; font:inherit !important; }
+[data-flt-root="desktop"] [data-flt-mi]:is(:hover, :focus, .gpfocus) { background:#67c1f5 !important; color:#fff !important; }
+[data-flt-hide] { display:none !important; }
+[data-flt-list="gamepad"] { background:#2a475e !important; border:1px solid #000 !important; border-radius:0 !important;
+  padding:0 !important; margin:0 !important; }
+[data-flt-list="gamepad"]::before, [data-flt-list="gamepad"]::after { display:none !important; }
+[data-flt-list="gamepad"] > [data-flt-mi] { margin:0 !important; }
+[data-flt-list="gamepad"] [data-flt-mi], [data-flt-list="gamepad"] [data-flt-mi] * { background:transparent !important;
+  color:#fff !important; border-radius:0 !important; }
+[data-flt-list="gamepad"] [data-flt-mi]::before, [data-flt-list="gamepad"] [data-flt-mi]::after { background:transparent !important; }
+[data-flt-list="gamepad"] [data-flt-mi]:is(:hover, :focus, :focus-within, .gpfocus) { background:#44627a !important; }
 `;

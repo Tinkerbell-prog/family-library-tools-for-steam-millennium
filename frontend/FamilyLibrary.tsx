@@ -48,12 +48,37 @@ const PROGRESS: Record<string, string> = {
 	names: 'Looking up member names...',
 };
 
+// Big Picture mode (Steam's EUIMode.GamePad) draws its own header over the page and its own
+// controller menus, so the page adjusts to it.
+const GAMEPAD_UI = 4;
+let gamepadUI = false;
+function useGamepadUI() {
+	const [on, setOn] = useState(gamepadUI);
+	useEffect(() => {
+		const ui = (globalThis as any).SteamClient?.UI;
+		if (!ui) return undefined;
+		let live = true;
+		const set = (mode: number) => {
+			gamepadUI = mode === GAMEPAD_UI;
+			if (live) setOn(gamepadUI);
+		};
+		Promise.resolve(ui.GetUIMode?.()).then(set, () => {});
+		const reg = ui.RegisterForUIModeChanged?.(set);
+		return () => {
+			live = false;
+			reg?.unregister?.();
+		};
+	}, []);
+	return on;
+}
+
 // Steam draws a Dropdown's options in its own menu, outside this page and often in a separate
 // popup window, so the page's styles cannot reach it. Each option label marks its menu when it
 // appears and adds a small stylesheet to that menu's document. The rules only match menus marked
-// this way, so Steam's other menus keep their look.
+// this way, so Steam's other menus keep their look. Marks are data attributes rather than
+// classes because Steam re-renders an option's classes when the controller moves over it.
 function markMenu(el: HTMLElement | null) {
-	if (!el || el.closest('.flt')) return; // the label shown on the dropdown button itself
+	if (!el || el.closest('.flt')) return; // skip the label shown on the dropdown button itself
 	const doc = el.ownerDocument;
 	if (!doc.getElementById('flt-menu-style')) {
 		const style = doc.createElement('style');
@@ -66,19 +91,40 @@ function markMenu(el: HTMLElement | null) {
 	while (item?.parentElement && item.parentElement.querySelectorAll('.flt-opt').length < 2) item = item.parentElement;
 	const list = item?.parentElement;
 	if (!item || !list || list === doc.body) return;
-	item.classList.add('flt-mi');
-	// Of the menu's own wrappers (stopping before anything that holds more than the menu), find
-	// the ones Steam paints. The outermost takes the store's look and the rest go clear.
+	item.setAttribute('data-flt-mi', '');
+	// Of the menu's own wrappers, find the ones Steam paints. The outermost takes the store's look
+	// and the rest go clear. Stop before anything that holds more than the menu, or that is much
+	// bigger than it, like Big Picture's dimmed backdrop.
 	const painted: HTMLElement[] = [list];
 	const view = doc.defaultView;
+	const box = list.getBoundingClientRect();
+	let top: HTMLElement = list;
 	for (let up = list.parentElement; up && up !== doc.body && (up.textContent || '').length - (list.textContent || '').length < 40; up = up.parentElement) {
+		const r = up.getBoundingClientRect();
+		if (r.width > box.width + 120 || r.height > box.height * 1.5 + 160) break;
+		top = up;
 		const cs = view?.getComputedStyle(up);
 		if (cs && (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none')) {
 			painted.push(up);
 		}
 	}
-	for (const node of painted) node.classList.add('flt-menu');
-	painted[painted.length - 1].classList.add('flt-menu-root');
+	for (const node of painted) node.setAttribute('data-flt-menu', '');
+	if (!gamepadUI) {
+		painted[painted.length - 1].setAttribute('data-flt-root', 'desktop');
+		return;
+	}
+	// Big Picture: the store's look goes on the list itself, and everything in and around it that
+	// is not an option (the Cancel row and spacer bars) is hidden. The controller's B button still
+	// closes the menu.
+	list.setAttribute('data-flt-list', 'gamepad');
+	for (const row of Array.from(list.children)) {
+		if (!row.querySelector('.flt-opt')) row.setAttribute('data-flt-hide', '');
+	}
+	for (let node: HTMLElement = list; node !== top && node.parentElement; node = node.parentElement) {
+		for (const sib of Array.from(node.parentElement.children)) {
+			if (sib !== node && !sib.querySelector('.flt-opt')) sib.setAttribute('data-flt-hide', '');
+		}
+	}
 }
 
 const options = <T,>(list: [T, string][]) =>
@@ -197,6 +243,7 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 	const [supportNote, setSupportNote] = useState<'header' | 'footer' | null>(null);
 	const supportTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const unmounted = useRef(false);
+	const gamepad = useGamepadUI();
 
 	const refreshSizes = () => setSizeVersion((v) => v + 1);
 
@@ -461,7 +508,7 @@ export function FamilyLibrary({ initialQuery = '' }: { initialQuery?: string } =
 	const loading = view.kind === 'status' && !view.error && !view.actions?.length;
 
 	return (
-		<div className="flt">
+		<div className={gamepad ? 'flt gamepad' : 'flt'}>
 			<style>{STYLES}</style>
 
 			<div className="top">
