@@ -10,7 +10,14 @@ import { createBackground } from './background';
 import { getSettings, loadSettings, type Settings } from './settings';
 
 // Millennium's plugin config: saved to disk right away, unlike the client's localStorage.
-const PLUGIN = 'family-library-tools';
+// Called as get(key) / set(key, value), which use this plugin's own config. Millennium reads
+// set(plugin, key, value) as set(key, value), and its types only allow a string as the second
+// argument, so this wrapper types the form that actually works.
+const config = {
+	get: (key: string): Promise<unknown> => pluginConfig.get(key),
+	set: (key: string, value: unknown): Promise<void> =>
+		(pluginConfig.set as unknown as (key: string, value: unknown) => Promise<void>)(key, value),
+};
 const SETTINGS_KEY = 'settings';
 const SIZES_CLEARED_KEY = 'sizesClearedAt';
 
@@ -33,7 +40,7 @@ export function clearSavedSizes(): number {
 	sizesClearedAt = Date.now();
 	const warn = (e: unknown) => console.warn('[Family Library Tools] Could not save when sizes were cleared', e);
 	try {
-		pluginConfig.set(PLUGIN, SIZES_CLEARED_KEY, sizesClearedAt).catch(warn);
+		config.set(SIZES_CLEARED_KEY, sizesClearedAt).catch(warn);
 	} catch (e) {
 		warn(e);
 	}
@@ -48,13 +55,13 @@ export function clearSavedSizes(): number {
  */
 export async function init() {
 	try {
-		sizesClearedAt = Number(await pluginConfig.get(PLUGIN, SIZES_CLEARED_KEY)) || 0;
+		sizesClearedAt = Number(await config.get(SIZES_CLEARED_KEY)) || 0;
 	} catch (_) {
 		/* never cleared */
 	}
 	await loadSettings({
-		load: () => pluginConfig.get(PLUGIN, SETTINGS_KEY),
-		save: (value: Settings) => pluginConfig.set(PLUGIN, SETTINGS_KEY, value),
+		load: () => config.get(SETTINGS_KEY),
+		save: (value: Settings) => config.set(SETTINGS_KEY, value),
 	});
 }
 
