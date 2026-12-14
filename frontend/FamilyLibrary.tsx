@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
 	parseLoginValue, createFamilyClient, createSizeService,
 	ApiError, RateLimitedError, NotInFamilyError,
-	filterApps, sortApps, copySummary, ownerCounts, pickRandomApp, toCsv, formatSize,
+	filterApps, sortApps, copySummary, ownerCounts, pickRandomApp, toCsv, formatSize, sizePrefetchOrder,
 } from './core/index.js';
 import { createBackendAdapter } from './steam-http';
 import { findClientSession, type Session } from './session';
@@ -230,7 +230,8 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 			sizeJob.cancel = true;
 			return;
 		}
-		const todo = shown.filter((a) => !sizes.known(a.appid));
+		// Most copies first, whatever the table's sort (same order as the browser extension).
+		const todo: number[] = sizePrefetchOrder(shown, sizes.known);
 		if (!todo.length) {
 			setSizeProgress('All shown sizes are loaded.');
 			return;
@@ -239,11 +240,11 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		setSizeJob(job);
 		let done = 0;
 		try {
-			for (const a of todo) {
+			for (const appid of todo) {
 				if (job.cancel || unmounted.current) break;
 				const mins = Math.ceil(((todo.length - done) * sizes.gapMs) / 60000);
 				setSizeProgress(`Loading sizes: ${done} of ${todo.length} (about ${mins} min left)`);
-				await sizes.lookup(a.appid);
+				await sizes.lookup(appid);
 				done++;
 				if (done % 5 === 0) refreshSizes();
 			}
