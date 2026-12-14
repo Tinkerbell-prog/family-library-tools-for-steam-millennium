@@ -1,6 +1,21 @@
 // The Family Library window: copy counts, filters, owner checklist, random picker, sizes and CSV.
 // UI and Steam-client glue only. All Steam logic lives in ./core, shared with the browser extension.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+	DialogButton,
+	DialogButtonPrimary,
+	type DialogButtonProps,
+	Dropdown,
+	Focusable,
+	Menu,
+	MenuItem,
+	MenuSeparator,
+	showContextMenu,
+	Spinner,
+	TextField,
+	type TextFieldProps,
+	Toggle,
+} from 'millennium';
 import {
 	parseLoginValue,
 	ApiError, RateLimitedError, NotInFamilyError,
@@ -12,6 +27,7 @@ import { getSettings } from './settings';
 import { openExternal, openFolder, openStorePage, runGame } from './steam-links';
 import { PLUGIN_VERSION, SUPPORT_TEXT, SUPPORT_URL } from './config';
 import { STYLES } from './styles';
+import { LogoTile } from './logo';
 
 type FamilyApp = { appid: number; name: string; copies: number; ownerIds: string[]; owners: string[] };
 type FamilyLibraryData = {
@@ -36,6 +52,11 @@ const PROGRESS: Record<string, string> = {
 	names: 'Looking up member names...',
 };
 const SORT_LABELS: Record<SortKey, string> = { name: 'Game', copies: 'Copies', size: 'Size' };
+const MODE_OPTIONS: { data: Mode; label: string }[] = [
+	{ data: 'gte', label: 'at least' },
+	{ data: 'eq', label: 'exactly' },
+	{ data: 'lte', label: 'at most' },
+];
 const supportReady = /^https:\/\//.test(SUPPORT_URL) && !SUPPORT_URL.includes('YOUR_');
 
 function Capsule({ appid, kind = 'capsule_184x69' }: { appid: number; kind?: string }) {
@@ -44,10 +65,74 @@ function Capsule({ appid, kind = 'capsule_184x69' }: { appid: number; kind?: str
 		<img
 			loading="lazy"
 			alt=""
-			style={hidden ? { visibility: 'hidden' } : undefined}
+			className={hidden ? 'img-missing' : undefined}
 			src={`https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/${kind}.jpg`}
 			onError={() => setHidden(true)}
 		/>
+	);
+}
+
+// Steam's TextField passes placeholder through to its input (the Millennium docs use it),
+// but the generated types leave it out.
+const placeholder = (text: string) => ({ placeholder: text }) as Partial<TextFieldProps>;
+
+// Steam's dialog button; primary gets the highlighted style.
+function Button({ primary, className = 'btn', ...props }: { primary?: boolean } & DialogButtonProps) {
+	return primary ? <DialogButtonPrimary className={className} {...props} /> : <DialogButton className={className} {...props} />;
+}
+
+// Text that acts like a link. Steam's onActivate fires for both mouse clicks and the
+// controller's A button, so one handler covers both.
+function TextLink({ onActivate, className, children }: { onActivate: () => void; className?: string; children: ReactNode }) {
+	return (
+		<Focusable className={`text-link${className ? ` ${className}` : ''}`} onActivate={onActivate}>
+			{children}
+		</Focusable>
+	);
+}
+
+// The "Owned by" checklist, shown in Steam's context menu. It keeps its own copy of the
+// selection so its check marks stay right while the menu is open.
+function OwnerMenu({
+	memberOrder,
+	members,
+	counts,
+	initial,
+	onChange,
+}: {
+	memberOrder: string[];
+	members: Record<string, string>;
+	counts: Record<string, number>;
+	initial: Set<string> | null;
+	onChange: (sel: Set<string> | null) => void;
+}) {
+	const [sel, setSel] = useState(initial);
+	const update = (next: Set<string> | null) => {
+		const value = next && next.size === memberOrder.length ? null : next;
+		setSel(value);
+		onChange(value);
+	};
+	const toggle = (id: string) => {
+		const next = new Set(sel ?? memberOrder);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		update(next);
+	};
+	return (
+		<Menu label="Show games owned by">
+			<MenuItem onSelected={() => update(null)}>Select all</MenuItem>
+			<MenuItem onSelected={() => update(new Set())}>Clear</MenuItem>
+			<MenuSeparator />
+			{memberOrder.map((id) => (
+				<MenuItem key={id} onSelected={() => toggle(id)}>
+					<span className="flt-owner-item">
+						<span className="flt-owner-mark">{!sel || sel.has(id) ? '✓' : ''}</span>
+						<span>{members[id] || id}</span>
+						<span className="flt-owner-n">{counts[id] || 0}</span>
+					</span>
+				</MenuItem>
+			))}
+		</Menu>
 	);
 }
 
@@ -63,7 +148,6 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 	const [ownerSel, setOwnerSel] = useState<Set<string> | null>(null);
 	const [sortKey, setSortKey] = useState<SortKey>('copies');
 	const [sortDir, setSortDir] = useState<1 | -1>(-1);
-	const [menuOpen, setMenuOpen] = useState(false);
 	const [sizeOn, setSizeOn] = useState(false);
 	const [sizeMax, setSizeMax] = useState('5');
 	const [allowUnknown, setAllowUnknown] = useState(false);
@@ -76,7 +160,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 	const [, setSizeVersion] = useState(0); // bump to re-render after size lookups
 	const [supportNote, setSupportNote] = useState<'header' | 'footer' | null>(null);
 	const supportTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	const menuRef = useRef<HTMLTableCellElement>(null);
+	const ownerHeaderRef = useRef<HTMLDivElement>(null);
 	const unmounted = useRef(false);
 
 	const refreshSizes = () => setSizeVersion((v) => v + 1);
@@ -197,25 +281,6 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	// Close the owner menu on outside click or Escape (in whichever window this renders).
-	useEffect(() => {
-		if (!menuOpen) return undefined;
-		const doc = menuRef.current?.ownerDocument;
-		if (!doc) return undefined;
-		const onClick = (e: MouseEvent) => {
-			if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-		};
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') setMenuOpen(false);
-		};
-		doc.addEventListener('mousedown', onClick);
-		doc.addEventListener('keydown', onKey);
-		return () => {
-			doc.removeEventListener('mousedown', onClick);
-			doc.removeEventListener('keydown', onKey);
-		};
-	}, [menuOpen]);
-
 	// ------------------------------------------------------------------ derived
 	const filters = { mode, n, query, ownerIds: ownerSel };
 	const shown: FamilyApp[] = lib ? filterApps(lib.apps, filters) : [];
@@ -241,12 +306,12 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		}
 	}
 
-	function toggleOwner(id: string, on: boolean) {
+	function openOwnerMenu() {
 		if (!lib) return;
-		const next = new Set(ownerSel ?? lib.memberIds);
-		if (on) next.add(id);
-		else next.delete(id);
-		setOwnerSel(next.size === lib.memberIds.length ? null : next);
+		showContextMenu(
+			<OwnerMenu memberOrder={memberOrder} members={lib.members} counts={counts} initial={ownerSel} onChange={setOwnerSel} />,
+			ownerHeaderRef.current ?? undefined,
+		);
 	}
 
 	async function loadSizesForShown() {
@@ -359,53 +424,53 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 		]
 		: [];
 
-	const sortHeader = (key: SortKey, className: string) => (
-		<th className={`sortable ${className}`} onClick={() => onSort(key)}>
-			{SORT_LABELS[key]}
-			{key === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}
+	const sortHeader = (key: SortKey, className?: string) => (
+		<th className={className}>
+			<TextLink className="th-link" onActivate={() => onSort(key)}>
+				{SORT_LABELS[key]}
+				{key === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}
+			</TextLink>
 		</th>
 	);
+
+	const loading = view.kind === 'status' && !view.error && !view.actions?.length;
 
 	return (
 		<div className="flt">
 			<style>{STYLES}</style>
 
-			<header className="top">
-				{onBack && (
-					<button type="button" className="btn" onClick={onBack}>
-						Back
-					</button>
-				)}
+			<Focusable className="top" flow-children="row">
+				{onBack && <Button onClick={onBack}>Back</Button>}
+				<LogoTile className="logo" />
 				<div className="titles">
 					<h1>Family Library Tools</h1>
 					<div className="sub">{lib?.groupName || 'Steam Family library'}</div>
 				</div>
 				{supportReady && (
 					<span>
-						<button type="button" className="link-btn" onClick={() => openSupport('header')}>
-							Support this project
-						</button>
+						<TextLink onActivate={() => openSupport('header')}>Support this project</TextLink>
 						{supportNoteEl('header')}
 					</span>
 				)}
 				{view.kind !== 'paste' && (lib || view.kind === 'status') && (
-					<button type="button" className="btn" onClick={() => start(undefined, { fresh: true })}>
-						Refresh
-					</button>
+					<Button onClick={() => start(undefined, { fresh: true })}>Refresh</Button>
 				)}
-			</header>
+			</Focusable>
 
 			<div className="body">
 				{view.kind === 'status' && (
 					<section className="status">
+						{loading && <Spinner className="spinner big" />}
 						<div className={view.error ? 'err' : ''}>{view.message}</div>
-						<div>
-							{view.actions?.map((a) => (
-								<button key={a.label} type="button" className={`btn${a.primary ? ' primary' : ''}`} onClick={a.onClick}>
-									{a.label}
-								</button>
-							))}
-						</div>
+						{!!view.actions?.length && (
+							<Focusable className="status-actions" flow-children="row">
+								{view.actions.map((a) => (
+									<Button key={a.label} primary={a.primary} onClick={a.onClick}>
+										{a.label}
+									</Button>
+								))}
+							</Focusable>
+						)}
 						{view.tip && (
 							<p className="tip">
 								Want this page to open instantly? Turn on <b>Load my family library when Steam starts</b> under
@@ -425,120 +490,120 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 							copy the <b>Value</b> of <b>steamLoginSecure</b>.
 						</p>
 						<p className="muted">It is kept in memory only and never saved. Treat it like a password and never share it.</p>
-						<div className="row">
-							<input
-								type="password"
-								placeholder="Paste steamLoginSecure value"
-								value={pasteValue}
-								onChange={(e) => setPasteValue(e.target.value)}
-								onKeyDown={(e) => e.key === 'Enter' && submitPaste()}
-							/>
-							<button type="button" className="btn primary" onClick={submitPaste}>
+						<Focusable className="row" flow-children="row">
+							<div className="field grow">
+								<TextField
+									bIsPassword
+									{...placeholder('Paste steamLoginSecure value')}
+									value={pasteValue}
+									onChange={(e) => setPasteValue(e.target.value)}
+									onKeyDown={(e) => e.key === 'Enter' && submitPaste()}
+								/>
+							</div>
+							<Button primary onClick={submitPaste}>
 								Use it
-							</button>
-						</div>
+							</Button>
+						</Focusable>
 						<p className="err">{view.error}</p>
-						<button type="button" className="link-btn" onClick={() => start()}>
-							Back
-						</button>
+						<TextLink onActivate={() => start()}>Back</TextLink>
 					</section>
 				)}
 
 				{view.kind === 'library' && lib && (
 					<section>
-						<div className="chips">
+						<Focusable className="chips" flow-children="row">
 							{chips.map((c) => (
-								<button
-									key={c.label}
-									type="button"
-									className={`chip${mode === c.mode && n === c.n ? ' active' : ''}`}
-									onClick={() => setFilter(c.mode, c.n)}
-								>
+								<Button key={c.label} primary={mode === c.mode && n === c.n} className="btn chip" onClick={() => setFilter(c.mode, c.n)}>
 									<b>{c.value}</b>
 									{c.label}
-								</button>
+								</Button>
 							))}
-						</div>
+						</Focusable>
 
-						<div className="controls">
-							<label>
-								Show games with{' '}
-								<select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-									<option value="gte">at least</option>
-									<option value="eq">exactly</option>
-									<option value="lte">at most</option>
-								</select>
-							</label>
-							<input
-								type="number"
-								min={0}
-								value={n}
-								aria-label="Number of copies"
-								onChange={(e) => setN(parseInt(e.target.value, 10) || 0)}
-							/>{' '}
-							copies
-							<input type="search" placeholder="Search games" value={query} onChange={(e) => setQuery(e.target.value)} />
-							<button type="button" className="btn" onClick={exportCsv}>
-								Export CSV
-							</button>
+						<Focusable className="controls" flow-children="row">
+							<span>Show games with</span>
+							<div className="field mode">
+								<Dropdown
+									rgOptions={MODE_OPTIONS}
+									selectedOption={mode}
+									menuLabel="Show games with"
+									strDefaultLabel={MODE_OPTIONS.find((o) => o.data === mode)?.label}
+									onChange={(o) => setMode(o.data as Mode)}
+								/>
+							</div>
+							<div className="field num">
+								<TextField
+									mustBeNumeric
+									rangeMin={0}
+									aria-label="Number of copies"
+									value={String(n)}
+									onChange={(e) => setN(parseInt(e.target.value, 10) || 0)}
+								/>
+							</div>
+							<span>copies</span>
+							<div className="field search">
+								<TextField {...placeholder('Search games')} bShowClearAction value={query} onChange={(e) => setQuery(e.target.value)} />
+							</div>
+							<Button onClick={exportCsv}>Export CSV</Button>
 							<span className="muted">{exportMsg}</span>
 							<span className="count muted">
 								{rows.length} of {lib.apps.length} games
 							</span>
-						</div>
+						</Focusable>
 
-						<div className="picker">
-							<button type="button" className="btn primary" disabled={picking} onClick={onPick}>
+						<Focusable className="picker" flow-children="row">
+							<Button primary disabled={picking} onClick={onPick}>
 								Pick a random game
-							</button>
-							<label className="check">
-								<input type="checkbox" checked={sizeOn} onChange={(e) => setSizeOn(e.target.checked)} /> Max install size
-							</label>
-							<span className="size-input">
-								<input
-									type="number"
-									min={0.1}
-									step={0.5}
-									value={sizeMax}
+							</Button>
+							<span className="check">
+								<Toggle value={sizeOn} onChange={setSizeOn} />
+								<span>Max install size</span>
+							</span>
+							<div className="field num">
+								<TextField
+									mustBeNumeric
+									rangeMin={0}
 									disabled={!sizeOn}
 									aria-label="Maximum install size in GB"
+									value={sizeMax}
 									onChange={(e) => setSizeMax(e.target.value)}
-								/>{' '}
-								GB
+								/>
+							</div>
+							<span className={sizeOn ? '' : 'muted'}>GB</span>
+							<span className="check">
+								<Toggle value={allowUnknown} disabled={!sizeOn} onChange={setAllowUnknown} />
+								<span className={sizeOn ? '' : 'muted'}>Allow unknown sizes</span>
 							</span>
-							<label className="check">
-								<input
-									type="checkbox"
-									checked={allowUnknown}
-									disabled={!sizeOn}
-									onChange={(e) => setAllowUnknown(e.target.checked)}
-								/>{' '}
-								Allow unknown sizes
-							</label>
 							<span className="spacer" />
-							<button type="button" className="btn" onClick={loadSizesForShown}>
-								{sizeJob ? 'Stop' : 'Load sizes for shown games'}
-							</button>
-							<button type="button" className="btn" disabled={!!sizeJob || picking} onClick={onClearSizes}>
+							<Button onClick={loadSizesForShown}>{sizeJob ? 'Stop' : 'Load sizes for shown games'}</Button>
+							<Button disabled={!!sizeJob || picking} onClick={onClearSizes}>
 								Clear saved sizes
-							</button>
-							<span className="muted">{sizeProgress}</span>
-						</div>
+							</Button>
+							<span className="muted progress">
+								{sizeJob && <Spinner className="spinner" />}
+								{sizeProgress}
+							</span>
+						</Focusable>
 						<p className="hint muted">
 							The picker chooses from the games currently shown, so search, copy count and owner filters all apply. Sizes
 							come from each game's listed storage requirement on its store page, so they are estimates. They are saved on
 							this computer for 30 days.
 						</p>
 
-						{pick?.kind === 'msg' && <div className="pick-result msg">{pick.text}</div>}
+						{pick?.kind === 'msg' && (
+							<div className="pick-result msg">
+								{picking && <Spinner className="spinner" />}
+								{pick.text}
+							</div>
+						)}
 						{pick?.kind === 'app' && (
 							<div className="pick-result">
 								<Capsule appid={pick.app.appid} kind="header" />
 								<div>
 									<h3>
-										<button type="button" className="link-btn" onClick={() => openStorePage(pick.app.appid)}>
+										<TextLink className="pick-title" onActivate={() => openStorePage(pick.app.appid)}>
 											{pick.app.name}
-										</button>
+										</TextLink>
 									</h3>
 									<div className="meta">
 										{[
@@ -552,14 +617,12 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 											.filter(Boolean)
 											.join(' · ')}
 									</div>
-									<div className="btns">
-										<button type="button" className="btn primary" onClick={onPick}>
+									<Focusable className="btns" flow-children="row">
+										<Button primary disabled={picking} onClick={onPick}>
 											Pick again
-										</button>
-										<button type="button" className="btn" onClick={() => runGame(pick.app.appid)}>
-											Play in Steam
-										</button>
-									</div>
+										</Button>
+										<Button onClick={() => runGame(pick.app.appid)}>Play in Steam</Button>
+									</Focusable>
 								</div>
 							</div>
 						)}
@@ -567,45 +630,15 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 						<table>
 							<thead>
 								<tr>
-									{sortHeader('name', '')}
+									{sortHeader('name')}
 									{sortHeader('copies', 'num')}
 									{sortHeader('size', 'size')}
-									<th className="owners-th" ref={menuRef}>
-										<button
-											type="button"
-											className={`th-btn${ownerSel ? ' filtered' : ''}`}
-											aria-haspopup="true"
-											aria-expanded={menuOpen}
-											onClick={() => setMenuOpen((o) => !o)}
-										>
-											{ownerSel ? `Owned by (${ownerSel.size} of ${lib.memberIds.length})` : 'Owned by'}
-										</button>
-										{menuOpen && (
-											<div className="menu">
-												<div className="menu-actions">
-													<button type="button" className="link-btn" onClick={() => setOwnerSel(null)}>
-														Select all
-													</button>
-													<button type="button" className="link-btn" onClick={() => setOwnerSel(new Set())}>
-														Clear
-													</button>
-												</div>
-												<div className="owner-list">
-													{memberOrder.map((id) => (
-														<label key={id}>
-															<input
-																type="checkbox"
-																checked={!ownerSel || ownerSel.has(id)}
-																onChange={(e) => toggleOwner(id, e.target.checked)}
-															/>
-															<span>{lib.members[id] || id}</span>
-															<span className="n">{counts[id] || 0}</span>
-														</label>
-													))}
-												</div>
-												<p className="menu-note muted">Shows games owned by any checked member.</p>
-											</div>
-										)}
+									<th className="owners-th">
+										<div ref={ownerHeaderRef}>
+											<TextLink className={`th-link menu-link${ownerSel ? ' filtered' : ''}`} onActivate={openOwnerMenu}>
+												{ownerSel ? `Owned by (${ownerSel.size} of ${lib.memberIds.length})` : 'Owned by'}
+											</TextLink>
+										</div>
 									</th>
 								</tr>
 							</thead>
@@ -617,9 +650,9 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 											<td>
 												<div className="game">
 													<Capsule appid={a.appid} />
-													<button type="button" className="link-btn" onClick={() => openStorePage(a.appid)}>
+													<TextLink className="game-name" onActivate={() => openStorePage(a.appid)}>
 														{a.name}
-													</button>
+													</TextLink>
 												</div>
 											</td>
 											<td>
@@ -648,9 +681,7 @@ export function FamilyLibrary({ onBack, initialQuery = '' }: { onBack?: () => vo
 				{supportReady && (
 					<span>
 						{SUPPORT_TEXT}{' '}
-						<button type="button" className="link-btn" onClick={() => openSupport('footer')}>
-							Support this project
-						</button>
+						<TextLink onActivate={() => openSupport('footer')}>Support this project</TextLink>
 						{supportNoteEl('footer')}
 					</span>
 				)}
