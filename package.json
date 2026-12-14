@@ -1,0 +1,21 @@
+{
+  "name": "family-library-tools-for-steam-millennium",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unofficial Millennium plugin for Steam Families: copy counts, owner filters, random picker, CSV export.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "starlight watch",
+    "build": "starlight pack",
+    "prepare": "starlight lsp",
+    "typecheck": "tsc --noEmit -p frontend",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@steambrew/starlight": "1.1.7",
+    "@types/react": "19.1.1",
+    "@types/react-dom": "19.1.1",
+    "typescript": "^5.9.0"
+  }
+}

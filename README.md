@@ -1,0 +1,93 @@
+# Family Library Tools for Steam (Millennium plugin)
+
+An unofficial [Millennium](https://steambrew.app) plugin for Steam Families. It shows how many copies
+of each game your family owns, right inside the Steam desktop client, so you can see what you can
+play together at the same time.
+
+- **Copy counts:** how many family members own each game. Each copy is one license, so one player at a time.
+- **Filters:** copies at least, exactly or at most N, name search, and an owner checklist (click **Owned by**).
+- **Random picker:** picks a game from the current results, with an optional max install size.
+- **Install sizes:** each game's listed storage requirement, sortable and cached on your computer.
+- **CSV export:** saved to your Downloads folder.
+
+The same tools are available as a [browser extension](https://github.com/tinkerbell-prog/family-library-tools-for-steam)
+for Chrome, Brave, Edge and Firefox. Both are built on the same shared code.
+
+Family Library Tools is not affiliated with or endorsed by Valve or Steam.
+
+## Install
+
+1. Install [Millennium](https://steambrew.app) for the Steam client.
+2. Install **Family Library Tools** from the Millennium plugin list, then enable it in Millennium's settings.
+3. Right-click any game in your library and choose **Show in Family Library**. It opens the
+   Family Library page searched to that game. You can also open the page from the Millennium plugin
+   menu: choose **Family Library Tools**, then **Open Family Library**.
+
+## Support
+
+The plugin is free with every feature included. If it saved your family a duplicate purchase,
+you can support it on the [support page](https://tinkerbell-prog.github.io/family-library-tools-for-steam/).
+
+## Privacy
+
+No servers, no analytics, no ads and no remote code. The plugin talks only to Steam, and your
+login never leaves Steam's own domains.
+
+- **Your session:** the plugin reads your SteamID from the Steam client, and your access token from
+  the `steamLoginSecure` cookie the client's built-in Store is signed in with. It is kept in memory
+  only, never saved and never logged.
+- **Where requests go:** `api.steampowered.com` (your family group, shared games and owners),
+  `store.steampowered.com` (install sizes) and `steamcommunity.com` (members' display names).
+  The plugin's backend refuses any other address.
+- **What is stored:** listed install sizes per app ID, in the Steam client's local storage. Nothing
+  about your account.
+- **What is written to disk:** only the CSV export, and only when you click **Export CSV**.
+
+## How it works and known limits
+
+- The frontend runs inside the Steam client and does all the Steam logic. A small Lua backend makes
+  the web requests (the client's web context blocks them otherwise) and saves the CSV file.
+- The **Show in Family Library** menu item is added to Steam's own game menu, which relies on
+  Steam's internal code. If a Steam update changes that menu, the item is skipped (the rest of the
+  menu is untouched) and the page is still available from the Millennium plugin menu.
+- Steam's family library endpoints (`IFamilyGroupsService`) are undocumented, so Valve can change
+  them without notice.
+- Install sizes come from each game's listed storage requirement, because the family API has no
+  size data. They are estimates, and some games list none. Steam allows roughly 200 lookups per
+  5 minutes, so lookups are spaced 1.6 s apart and cached for 30 days.
+- If your login has expired, open the **Store** tab in Steam once so it refreshes, then try again.
+- If the session can't be read automatically, the page lets you paste your `steamLoginSecure`
+  cookie instead. The pasted value is kept in memory only and never stored.
+
+## Build from source
+
+Needs Node 20 or newer. LuaJIT is optional, for the backend tests.
+
+```sh
+npm install
+npm test            # unit tests (frontend glue and Lua backend)
+npm run typecheck
+npm run build       # builds and installs into your local Millennium plugins folder
+```
+
+`npm run dev` rebuilds and reloads the plugin as you edit.
+
+## Project layout
+
+```
+millennium.toml   Plugin manifest
+frontend/         The Family Library page, game menu item and Steam client glue (TypeScript, React)
+frontend/core/    Shared Steam logic, copied from the browser extension's repo. Do not edit here.
+backend/          Lua: Steam-only HTTP requests and the CSV export
+test/             Unit tests
+```
+
+`frontend/core/CORE_SOURCE.json` records which version and commit of the shared core this copy came from.
+
+## Security
+
+Please report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

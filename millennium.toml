@@ -1,0 +1,23 @@
+[plugin]
+id = "family-library-tools"
+name = "Family Library Tools"
+version = "0.1.0"
+author = "Tinkerbell-prog"
+description = "Unofficial tools for Steam Families: copy counts, owner filters, a random picker, install sizes and CSV export. Not affiliated with Valve."
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/**/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
+
+[compiler]
+# "auto" installs into the local Millennium plugins folder when Millennium is installed.
+output_path = "auto"
+# Pin the compiler so local builds and the PluginDatabase build match.
+starlight_version = "1.1.7"
+
+[dev]
+auto_restart = true
+reload_steamui_when = "both"
