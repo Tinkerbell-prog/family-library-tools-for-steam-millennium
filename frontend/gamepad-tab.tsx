@@ -1,4 +1,5 @@
-// Adds a "Family Library" tab to the library in Big Picture mode, after Steam's own tabs.
+// Adds a "Family Library" tab to the library in Big Picture mode, after Steam's own tabs, with
+// the new games count beside its title when that setting is on.
 //
 // Big Picture's library tabs come from a memoized component that isn't exported, so it is found
 // at runtime in the React tree while Big Picture is open. Its memo is patched so every later
@@ -7,6 +8,7 @@
 import { ErrorBoundary, findInReactTree, getReactRoot } from 'millennium';
 import { FamilyLibrary } from './FamilyLibrary';
 import { tabActions } from './navigation';
+import { NewCountBadge } from './count-badge';
 import { addLibraryTab, findFiber, isLibraryTabsComponent, TAB_ID } from './library-tree';
 
 const LOG = '[Family Library Tools]';
@@ -27,6 +29,16 @@ const HEADER_BUTTONS = {
 const TabContent = () => (
 	<ErrorBoundary>
 		<FamilyLibrary embedded />
+	</ErrorBoundary>
+);
+
+// Steam draws a tab's addon beside its title. It renders inside Steam's tab bar, so it is its own
+// component with its own state, not part of the patched library tabs.
+const renderTabAddon = () => (
+	<ErrorBoundary>
+		<span className="flt-tab-count">
+			<NewCountBadge />
+		</span>
 	</ErrorBoundary>
 );
 
@@ -60,7 +72,7 @@ export function patchGamepadLibraryTab(): () => void {
 			if (!active || !ret) return ret;
 			try {
 				const bar = findInReactTree(ret, isTabBar);
-				const tab = { id: TAB_ID, title: 'Family Library', bTitleAlreadyLocalized: true, content: <TabContent />, footer: HEADER_BUTTONS };
+				const tab = { id: TAB_ID, title: 'Family Library', bTitleAlreadyLocalized: true, content: <TabContent />, footer: HEADER_BUTTONS, renderTabAddon };
 				if (!bar || !addLibraryTab(bar.props, tab, props?.tab)) {
 					warnOnce(LOG, 'Big Picture library tabs not found; skipping the Family Library tab');
 				}

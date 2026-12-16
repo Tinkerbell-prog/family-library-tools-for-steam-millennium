@@ -2,11 +2,12 @@
 // Steam session: one HTTP adapter, one family client and one size service, so every size
 // lookup goes through the same throttle.
 import { pluginConfig } from 'millennium';
-import { createFamilyClient, createSizeService } from './core/index.js';
+import { createFamilyClient, createSizeService, mapSharedApp } from './core/index.js';
 import { createBackendAdapter } from './steam-http';
 import { findClientSession } from './session';
 import { loadSizeCache, sizeCacheSaver, clearSizeCache, dropClearedSizes } from './size-cache';
 import { createBackground } from './background';
+import { createNewCount } from './new-count';
 import { getSettings, loadSettings, type Settings } from './settings';
 
 // Millennium's plugin config: saved to disk right away, unlike the client's localStorage.
@@ -49,24 +50,39 @@ export function clearSavedSizes(): number {
 	return count;
 }
 
-// "Since your last visit": one timestamp per family group (Steam's newest latest-copy date seen),
-// never a list of games.
+// "Since your last visit" and the new games count: dates per family group (Steam's newest
+// latest-copy date seen), never a list of games. lastVisit moves on when the "since your last
+// visit" line is dismissed; lastOpened whenever the page shows the games.
 const LAST_VISIT_KEY = 'lastVisit';
-let lastVisit: Record<string, number> = {};
+const LAST_OPENED_KEY = 'lastOpened';
+const marks: Record<string, Record<string, number>> = { [LAST_VISIT_KEY]: {}, [LAST_OPENED_KEY]: {} };
 
-/** When the family library was last seen, or 0 for the first visit. */
-export const readLastVisit = (groupId: string): number => Number(lastVisit[groupId]) || 0;
+const readMark = (key: string, groupId: string): number => Number(marks[key][groupId]) || 0;
 
-/** Remember what has been seen. Saving finishes in the background. Never throws. */
-export function writeLastVisit(groupId: string, mark: number | null) {
-	if (!groupId || !(mark! > 0) || lastVisit[groupId] === mark) return;
-	lastVisit = { ...lastVisit, [groupId]: mark! };
+function writeMark(key: string, groupId: string, mark: number | null) {
+	if (!groupId || !(mark! > 0) || marks[key][groupId] === mark) return;
+	marks[key] = { ...marks[key], [groupId]: mark! };
 	const warn = (e: unknown) => console.warn('[Family Library Tools] Could not save the last visit', e);
 	try {
-		config.set(LAST_VISIT_KEY, lastVisit).catch(warn);
+		config.set(key, marks[key]).catch(warn);
 	} catch (e) {
 		warn(e);
 	}
+}
+
+/** When the family library was last seen, or 0 for the first visit. */
+export const readLastVisit = (groupId: string): number => readMark(LAST_VISIT_KEY, groupId);
+
+/** Remember what has been seen. Saving finishes in the background. Never throws. */
+export const writeLastVisit = (groupId: string, mark: number | null) => writeMark(LAST_VISIT_KEY, groupId, mark);
+
+/** The page showed the games up to this mark, so the new games count starts after it. */
+export const writeLastOpened = (groupId: string, mark: number | null) => writeMark(LAST_OPENED_KEY, groupId, mark);
+
+/** Where the new games count starts: the later of the two marks, or null before the first visit. */
+export function readCountFrom(groupId: string): number | null {
+	const visit = readMark(LAST_VISIT_KEY, groupId);
+	return visit > 0 ? Math.max(visit, readMark(LAST_OPENED_KEY, groupId)) : null;
 }
 
 /**
@@ -79,11 +95,13 @@ export async function init() {
 	} catch (_) {
 		/* never cleared */
 	}
-	try {
-		const saved = await config.get(LAST_VISIT_KEY);
-		if (saved && typeof saved === 'object' && !Array.isArray(saved)) lastVisit = { ...(saved as Record<string, number>) };
-	} catch (_) {
-		/* first visit */
+	for (const key of [LAST_VISIT_KEY, LAST_OPENED_KEY]) {
+		try {
+			const saved = await config.get(key);
+			if (saved && typeof saved === 'object' && !Array.isArray(saved)) marks[key] = { ...(saved as Record<string, number>) };
+		} catch (_) {
+			/* first visit */
+		}
 	}
 	await loadSettings({
 		load: () => config.get(SETTINGS_KEY),
@@ -95,5 +113,18 @@ export const background = createBackground({
 	loadLibrary: (session) => family.loadLibrary(session),
 	findSession: async () => (await findClientSession()).session,
 	sizes,
+	settings: () => getSettings(),
+});
+
+// Only the family group and its game list: no member names are needed to count new games.
+export const newCount = createNewCount({
+	findSession: async () => (await findClientSession()).session,
+	loadApps: async (session) => {
+		const { groupId } = await family.getFamilyGroup(session);
+		const apps = (await family.getSharedApps(session, groupId)).map((a: any) => mapSharedApp(a));
+		return { groupId, apps };
+	},
+	readCountFrom,
+	startCounting: writeLastVisit,
 	settings: () => getSettings(),
 });

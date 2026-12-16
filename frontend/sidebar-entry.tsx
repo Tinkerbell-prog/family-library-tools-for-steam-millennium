@@ -1,4 +1,5 @@
-// Adds a "Family Library" button below the search box in the library's left pane.
+// Adds a "Family Library" button below the search box in the library's left pane, with the
+// new games count when that setting is on.
 //
 // Steam's sidebar is a function component that isn't exported, so it is found at runtime in the
 // React tree. The sidebar already on screen gets its type swapped for a wrapper that adds the
@@ -6,6 +7,7 @@
 // sidebar uses the wrapper from the start. If Steam's internals change, the sidebar is left alone.
 import { ErrorBoundary, DialogButton, findInReactTree, getReactRoot } from 'millennium';
 import { LogoMark } from './logo';
+import { NewCountBadge } from './count-badge';
 import { openFamilyLibrary } from './navigation';
 import { patchObserverRender } from './observer-render';
 import { ENTRY_KEY, findAncestorInstance, findFiber, insertAfterSearch, isSidebarComponent } from './library-tree';
@@ -21,6 +23,7 @@ const SidebarEntry = () => (
 			<DialogButton className="flt-sidebar-btn" onClick={() => openFamilyLibrary()}>
 				<LogoMark size={16} />
 				<span>Family Library</span>
+				<NewCountBadge />
 			</DialogButton>
 		</div>
 	</ErrorBoundary>

@@ -8,6 +8,9 @@ Built on the shared core from family-library-tools-for-steam v1.2.0.
   each game, and a **Recently added** sort.
 - A line at the top says how many games joined the family library since your last visit, with
   **Show them** and **Dismiss**. Only one date per family is saved, never a list of games.
+- Optional **Count new family games** setting: the number of games that joined since you last
+  opened the page shows on the **Family Library** button and the Big Picture tab. It checks as
+  soon as Steam starts and every 6 hours after that.
 - **Narrow by number of players:** Multiplayer, Co-op, and One copy is enough (split screen or
   Remote Play Together), from each game's store categories, checked as needed.
 - **Narrow by availability:** free to play games and games that can't be shared are now hidden

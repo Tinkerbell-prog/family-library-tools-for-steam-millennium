@@ -310,6 +310,15 @@ button.flt-sidebar-btn > svg { flex:none; display:block; }
 button.flt-sidebar-btn > span { display:block; }
 `;
 
+// The new games count beside "Family Library" on the library button and Big Picture tab, in
+// Steam's family blue like the store's "In Steam Family Library" tag.
+export const COUNT_STYLES = `
+.flt-count { display:inline-block; flex:none; box-sizing:border-box; min-width:1.6em; padding:0 0.45em;
+  border-radius:0.8em; background:#1a9fff; color:#fff; font-size:0.8em; font-weight:700; line-height:1.6em;
+  text-align:center; vertical-align:middle; }
+.flt-tab-count { display:inline-flex; align-items:center; margin-left:8px; }
+`;
+
 // Styles for this page's dropdown menus, which Steam draws outside the page (see markMenu in
 // FamilyLibrary.tsx). Modeled on the store's dropdowns: on the desktop a compact blue list with a
 // lighter hover. Big Picture keeps Steam's own controller menus, minus the Cancel row (B closes).

@@ -22,7 +22,7 @@ import {
 	isNew, hasPlayed, byAvailability, needsCategories, multiplayerCandidates, newSince, seenMark,
 } from './core/index.js';
 import { findClientSession, type Session } from './session';
-import { background, clearSavedSizes, family, readLastVisit, sizes, writeLastVisit } from './shared';
+import { background, clearSavedSizes, family, newCount as newGamesCount, readLastVisit, sizes, writeLastOpened, writeLastVisit } from './shared';
 import { getSettings } from './settings';
 import { openExternal, openFolder, openStorePage, runGame } from './steam-links';
 import { PLUGIN_VERSION, SUPPORT_TEXT, SUPPORT_URL } from './config';
@@ -424,6 +424,9 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 			const mark = seenMark(data.apps) ?? Date.now();
 			const joined = newSince(data.apps, readLastVisit(data.groupId)) as FamilyApp[];
 			if (!joined.length) writeLastVisit(data.groupId, mark);
+			// The page shows every game now, so none of them count as new on the library button.
+			writeLastOpened(data.groupId, mark);
+			newGamesCount.pageShowed();
 			setNewIds(new Set(joined.map((a) => a.appid)));
 			setNewMark(mark);
 			setOnlyNew(false);

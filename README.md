@@ -14,7 +14,8 @@ games you own enough copies of.
 - **Find something to play together.** Filter to multiplayer or co-op games, or to games where one
   copy is enough (split screen or Remote Play Together).
 - **See what's new.** Recently added games are tagged, and the page tells you which games joined
-  since your last visit.
+  since your last visit. Optionally, a count of new games shows on the Family Library button
+  without opening the page.
 - **Let it pick for you.** Can't decide? The random picker chooses a game from your list. Turn on
   the install size limit to keep it to quick downloads, so nobody is stuck waiting before the
   fun starts.
@@ -63,12 +64,12 @@ login never leaves Steam's own domains.
   to 30 days. Sizes are public store data and nothing about your account is saved, but the list of
   games does reflect your family's library. **Clear saved sizes** on the Family Library page
   deletes them.
-- **Settings:** the two background options, the time you last cleared saved sizes, and for "since
-  your last visit" one date per family group (the newest date Steam gave a family game when you
-  last looked, never a list of games) are saved in Millennium's own config file.
+- **Settings:** the three background options, the time you last cleared saved sizes, and for "since
+  your last visit" and the new games count two dates per family group (the newest date Steam gave
+  a family game when you last looked, never a list of games) are saved in Millennium's own config file.
 - **What is written to disk:** only the CSV export, and only when you click **Export CSV**.
-- **Background loading:** off unless you turn it on (see below). When on, the plugin uses your
-  Steam session shortly after Steam starts, without you opening the page. It still talks only to
+- **Background loading and the new games count:** off unless you turn them on (see below). When
+  on, the plugin uses your Steam session shortly after Steam starts, without you opening the page. It still talks only to
   Steam, and the library it loads stays in memory until Steam closes.
 
 ## How it works and known limits
@@ -90,14 +91,17 @@ login never leaves Steam's own domains.
   purchase (a new member joins, for example) keep their old date and don't count as new.
 - Games that can't be borrowed (free to play games, and games whose publisher doesn't allow
   sharing) are hidden by default and never counted as copies. **Narrow by availability** shows them.
-- Two optional background features live in the plugin's panel in the Millennium plugin menu
+- Three optional background features live in the plugin's panel in the Millennium plugin menu
   (choose **Family Library Tools**), and in Big Picture mode under **Settings** in the Family Library
-  tab's options (menu button). Both are off by default:
+  tab's options (menu button). All are off by default:
   - **Load my family library when Steam starts**, so the Family Library page opens instantly. The
     library is kept in memory only and cleared when Steam closes. **Refresh** on the page reloads it.
   - **Look up install sizes in the background.** Needs the library option. About a minute after
     Steam starts, missing sizes are looked up at about 10 a minute, most copies first, until every
     game is cached. It pauses while the page is loading sizes or picking a game.
+  - **Count new family games.** As soon as Steam starts and every 6 hours after that, the plugin
+    reads your family's game list and shows how many games joined since you last opened the
+    page, on the **Family Library** button and the Big Picture tab. Opening the page clears it.
 - If your login has expired, open the **Store** tab in Steam once so it refreshes, then try again.
 - If the session can't be read automatically, the page lets you paste your `steamLoginSecure`
   cookie instead. The pasted value is kept in memory only and never stored.
