@@ -31,7 +31,7 @@ import { CheckRow, FilterBlock, RadioRow, SteamDialog, Tile, useSteamModal } fro
 import { tabActions } from './navigation';
 import { showSettingsDialog } from './plugin-settings';
 
-type FamilyApp = { appid: number; name: string; copies: number; ownerIds: string[]; owners: string[] };
+type FamilyApp = import('./core/family-api.js').FamilyApp;
 type FamilyLibraryData = {
 	groupName: string;
 	groupId: string;
