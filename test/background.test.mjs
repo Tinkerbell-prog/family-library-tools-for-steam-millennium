@@ -136,16 +136,40 @@ test('does not retry when the account is not in a family', async () => {
   assert.equal(calls.find, 1);
 });
 
-test('remembers a library the page loaded only when the option is on', async () => {
+test('remembers a library the page loaded; the page opens with it only when the option is on', async () => {
   const off = setup();
   off.bg.remember(SESSION.steamid, LIB);
   assert.equal(off.bg.library(SESSION.steamid), null);
+  assert.equal(off.bg.recent(SESSION.steamid, 60_000), LIB, 'still shared with store pages');
+  await settle();
+  assert.equal(off.calls.find, 0, 'no background work with the option off');
 
   const on = setup({ library: true, sizes: true });
   on.bg.remember(SESSION.steamid, LIB);
   assert.equal(on.bg.library(SESSION.steamid), LIB);
   await until(() => on.looked.length === 3, 'lookups');
   assert.equal(on.calls.find, 0, 'no second library load');
+});
+
+test('recent: only for the same account and within the age given', async () => {
+  let t = 1000;
+  const { bg } = setup();
+  const timed = createBackground({
+    loadLibrary: async () => LIB, findSession: async () => SESSION, sizes: () => null,
+    settings: () => ({ backgroundLibrary: false, backgroundSizes: false }), now: () => t,
+  });
+  assert.equal(bg.recent(SESSION.steamid, 60_000), null);
+  timed.remember(SESSION.steamid, LIB);
+  assert.equal(timed.recent('76561198000000002', 60_000), null);
+  t += 59_999;
+  assert.equal(timed.recent(SESSION.steamid, 60_000), LIB);
+  t += 1;
+  assert.equal(timed.recent(SESSION.steamid, 60_000), null);
+  timed.apply(); // the option is off: background work stops, the library stays
+  t -= 1;
+  assert.equal(timed.recent(SESSION.steamid, 60_000), LIB);
+  timed.dispose();
+  assert.equal(timed.recent(SESSION.steamid, 60_000), null);
 });
 
 test('pauses after Steam rate limits it, then carries on', async () => {

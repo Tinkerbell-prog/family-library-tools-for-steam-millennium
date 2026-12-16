@@ -11,8 +11,26 @@ import { patchGameContextMenu } from './context-menu';
 import { patchLibrarySidebar } from './sidebar-entry';
 import { patchGamepadLibraryTab } from './gamepad-tab';
 import { currentRequest, onRequest, openFamilyLibrary, PAGE_ROUTE } from './navigation';
-import { background, init, newCount } from './shared';
+import { background, init, newCount, storeStatus } from './shared';
 import { PluginSettings } from './plugin-settings';
+
+// Called by the store page script (webkit/index.ts) to fill in Steam's family markers. Millennium
+// passes only plain values between them and garbles non-ASCII text, so the answers are
+// URL-encoded JSON strings.
+/** @ffi */
+export async function familyStatus(appid: string): Promise<string> {
+	return storeStatus.familyStatusJson(appid);
+}
+
+/** @ffi */
+export async function bundleStatus(encodedItems: string): Promise<string> {
+	return storeStatus.bundleStatusJson(encodedItems);
+}
+
+/** @ffi */
+export async function optionsStatus(encodedOptions: string): Promise<string> {
+	return storeStatus.optionsStatusJson(encodedOptions);
+}
 
 const FamilyLibraryPage = () => {
 	const [req, setReq] = useState(currentRequest);

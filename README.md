@@ -16,6 +16,10 @@ games you own enough copies of.
 - **See what's new.** Recently added games are tagged, and the page tells you which games joined
   since your last visit. Optionally, a count of new games shows on the Family Library button
   without opening the page.
+- **Copy counts in the Steam store.** When Steam says a family member already owns a game, the
+  plugin adds how many copies your family has and who owns them, so you know before buying
+  another one. Games that can't be borrowed say why. In Big Picture's Store, where Steam shows no
+  family marker, a bar under each purchase option that includes family games says the same.
 - **Let it pick for you.** Can't decide? The random picker chooses a game from your list. Turn on
   the install size limit to keep it to quick downloads, so nobody is stuck waiting before the
   fun starts.
@@ -67,6 +71,14 @@ login never leaves Steam's own domains.
 - **Settings:** the three background options, the time you last cleared saved sizes, and for "since
   your last visit" and the new games count two dates per family group (the newest date Steam gave
   a family game when you last looked, never a list of games) are saved in Millennium's own config file.
+- **Store pages:** the plugin's store page script adds copy counts and owners to Steam's own family
+  markers in the client's Store: the "A member of your Steam Family already owns this game" banner,
+  and the "In Steam Family Library" tag on collections and bundles. In Big Picture's Store it adds
+  a bar under each purchase option that includes family games instead. It reads only the page
+  address, whether those markers are there, and which games a purchase box includes. To answer it, the
+  plugin uses the family library it already loaded within the hour (at startup, for the Family
+  Library page or for an earlier store page), or loads it again. The plugin keeps one copy of the
+  library, in memory only, never written to disk.
 - **What is written to disk:** only the CSV export, and only when you click **Export CSV**.
 - **Background loading and the new games count:** off unless you turn them on (see below). When
   on, the plugin uses your Steam session shortly after Steam starts, without you opening the page. It still talks only to
@@ -80,6 +92,9 @@ login never leaves Steam's own domains.
   **Show in Family Library** menu item are added to Steam's own library, which relies on Steam's
   internal code. If a Steam update changes the library, that entry is skipped (the rest of Steam is untouched) and
   the page is still available from the Millennium plugin menu.
+- The store copy counts rely on the markup of Steam's store pages. If Steam changes it, nothing is
+  added and the page is left as it is. Steam doesn't list DLC in the family library, so DLC isn't counted.
+  In Big Picture, a bundle that lists only some of its items counts the ones it lists.
 - Steam's family library endpoints (`IFamilyGroupsService`) are undocumented, so Valve can change
   them without notice.
 - Install sizes come from each game's listed storage requirement, because the family API has no

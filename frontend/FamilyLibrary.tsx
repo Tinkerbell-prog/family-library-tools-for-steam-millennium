@@ -417,7 +417,8 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 				((await family.loadLibrary(s, {
 					onProgress: (step: string) => setView({ kind: 'status', message: PROGRESS[step] || 'Loading...', tip }),
 				})) as FamilyLibraryData);
-			if (keep && !cached) background.remember(s.steamid, data);
+			// Shared with store pages and the new games count; only for the client's own login.
+			if (fromClient && !cached) background.remember(s.steamid, data);
 			if (unmounted.current) return;
 			// Games whose newest copy joined after the saved mark. The mark moves on when the line is
 			// dismissed, or right away when nothing is new. The first visit only sets the mark.

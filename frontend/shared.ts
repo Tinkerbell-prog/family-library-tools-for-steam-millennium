@@ -8,6 +8,7 @@ import { findClientSession } from './session';
 import { loadSizeCache, sizeCacheSaver, clearSizeCache, dropClearedSizes } from './size-cache';
 import { createBackground } from './background';
 import { createNewCount } from './new-count';
+import { createStoreStatus } from './store-status';
 import { getSettings, loadSettings, type Settings } from './settings';
 
 // Millennium's plugin config: saved to disk right away, unlike the client's localStorage.
@@ -116,10 +117,14 @@ export const background = createBackground({
 	settings: () => getSettings(),
 });
 
-// Only the family group and its game list: no member names are needed to count new games.
+// A library loaded within the hour (startup, the page or a store page) will do, like the
+// extension. Otherwise only the family group and its game list: no member names are needed.
+const COUNT_LIBRARY_MAX_AGE_MS = 60 * 60_000;
 export const newCount = createNewCount({
 	findSession: async () => (await findClientSession()).session,
 	loadApps: async (session) => {
+		const lib = background.recent(session.steamid, COUNT_LIBRARY_MAX_AGE_MS) as any;
+		if (lib?.groupId && Array.isArray(lib.apps)) return { groupId: String(lib.groupId), apps: lib.apps };
 		const { groupId } = await family.getFamilyGroup(session);
 		const apps = (await family.getSharedApps(session, groupId)).map((a: any) => mapSharedApp(a));
 		return { groupId, apps };
@@ -127,4 +132,12 @@ export const newCount = createNewCount({
 	readCountFrom,
 	startCounting: writeLastVisit,
 	settings: () => getSettings(),
+});
+
+// Copy counts on store pages, for the store page script. They share the background's library.
+export const storeStatus = createStoreStatus({
+	findSession: async () => (await findClientSession()).session,
+	loadLibrary: (session) => family.loadLibrary(session) as Promise<any>,
+	recent: (steamid, maxAgeMs) => background.recent(steamid, maxAgeMs) as any,
+	remember: (steamid, lib) => background.remember(steamid, lib as any),
 });

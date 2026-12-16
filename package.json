@@ -9,7 +9,7 @@
     "dev": "starlight watch",
     "build": "starlight pack",
     "prepare": "starlight lsp",
-    "typecheck": "tsc --noEmit -p frontend",
+    "typecheck": "tsc --noEmit -p frontend && tsc --noEmit -p webkit",
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {

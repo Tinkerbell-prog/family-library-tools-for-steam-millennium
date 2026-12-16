@@ -12,6 +12,10 @@ sources = ["backend/**/*.lua"]
 [frontend]
 entry = "frontend/index.tsx"
 
+# Runs on Steam's own web pages in the client, to add family copy counts to the Store (desktop and Big Picture).
+[webkit]
+entry = "webkit/index.ts"
+
 [compiler]
 # "auto" installs into the local Millennium plugins folder when Millennium is installed.
 output_path = "auto"

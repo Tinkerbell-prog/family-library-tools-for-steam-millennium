@@ -8,6 +8,11 @@ Built on the shared core from family-library-tools-for-steam v1.2.0.
   each game, and a **Recently added** sort.
 - A line at the top says how many games joined the family library since your last visit, with
   **Show them** and **Dismiss**. Only one date per family is saved, never a list of games.
+- **Copy counts in the Steam store:** Steam's "A member of your Steam Family already owns this
+  game" banner gets how many copies your family has and who owns them, and the "In Steam Family
+  Library" tag on collections and bundles gets the range of copies, with each game in a tooltip.
+  In Big Picture's Store, a bar under each purchase option that includes family games shows the
+  same counts.
 - Optional **Count new family games** setting: the number of games that joined since you last
   opened the page shows on the **Family Library** button and the Big Picture tab. It checks as
   soon as Steam starts and every 6 hours after that.

@@ -8,6 +8,10 @@
 //   the page, so both share one throttle, and it steps aside while the page is loading sizes
 //   or picking a game. It stops once every game is cached.
 //
+// This module also holds the plugin's one in-memory copy of the family library, whichever part of
+// the plugin loaded it (startup, the Family Library page or a store page), so the others can reuse
+// it instead of loading their own. It is never written to disk.
+//
 // The plugin's frontend stays loaded for the whole Steam session, so this is a plain loop.
 import { sizePrefetchOrder, RateLimitedError, NotInFamilyError } from './core/index.js';
 import type { Settings } from './settings';
@@ -43,7 +47,7 @@ export function createBackground(deps: {
 	const t = { ...TIMING, ...deps.timing };
 	const loadedAt = now();
 
-	let held: { steamid: string; lib: Library } | null = null;
+	let held: { steamid: string; lib: Library; at: number } | null = null;
 	let gen = 0; // bumped to stop the running loop
 	let activeGen: number | null = null;
 	let pageBusy = 0;
@@ -59,7 +63,7 @@ export function createBackground(deps: {
 				if (session) {
 					const lib = await deps.loadLibrary(session);
 					if (stopped(g)) return false;
-					held = { steamid: session.steamid, lib };
+					held = { steamid: session.steamid, lib, at: now() };
 					return true;
 				}
 			} catch (e) {
@@ -113,8 +117,8 @@ export function createBackground(deps: {
 	/** Start, continue or stop background work to match the settings. */
 	function apply({ delayMs = 0 } = {}) {
 		if (!deps.settings().backgroundLibrary) {
+			// The library stays for store pages, which reuse it for an hour; the page won't open with it.
 			stop();
-			held = null;
 			return;
 		}
 		if (activeGen === gen) return; // already running
@@ -133,15 +137,18 @@ export function createBackground(deps: {
 			stop();
 			held = null;
 		},
-		/** The library loaded in the background for this account, if there is one. */
+		/** The library kept for the page to open with (the startup setting), if there is one. */
 		library(steamid: string): Library | null {
 			return deps.settings().backgroundLibrary && held?.steamid === steamid ? held.lib : null;
 		},
-		/** The page loaded a library: keep it (if the setting is on) and size it in the background. */
+		/** The library for this account if it was loaded within maxAgeMs, whatever the settings. */
+		recent(steamid: string, maxAgeMs: number): Library | null {
+			return held?.steamid === steamid && now() - held.at < maxAgeMs ? held.lib : null;
+		},
+		/** A library was loaded for this account: keep it for the others, and size it in the background. */
 		remember(steamid: string, lib: Library) {
-			if (!deps.settings().backgroundLibrary) return;
-			held = { steamid, lib };
-			apply();
+			held = { steamid, lib, at: now() };
+			if (deps.settings().backgroundLibrary) apply();
 		},
 		/** Called after each size found in the background, so an open page can show it. */
 		onSize(fn: () => void): () => void {
