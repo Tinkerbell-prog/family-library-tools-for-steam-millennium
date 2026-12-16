@@ -24,17 +24,42 @@ function Poster({ appid, name }: { appid: number; name: string }) {
 	return <div className="t-art t-noart">{name}</div>;
 }
 
-export function Tile({ appid, name, copies, owners, size }: { appid: number; name: string; copies: number; owners: string[]; size: string }) {
+// A game tile. The details show over the art when the tile is focused, like Steam's own tiles.
+export function Tile({
+	appid,
+	name,
+	copies,
+	owners,
+	size,
+	isNew,
+	latest,
+	played,
+	reason,
+}: {
+	appid: number;
+	name: string;
+	copies: number;
+	owners: string[];
+	size: string;
+	isNew?: boolean;
+	latest?: string; // the date the newest copy joined
+	played?: string; // the signed-in user's playtime
+	reason?: string | null; // why it can't be borrowed
+}) {
 	return (
-		<Focusable className="tile" onActivate={() => openLibraryApp(appid)} onOKActionDescription="Open">
+		<Focusable className={`tile${reason ? ' excluded' : ''}`} onActivate={() => openLibraryApp(appid)} onOKActionDescription="Open">
 			<Poster appid={appid} name={name} />
+			{isNew && <span className="t-new">New</span>}
 			<span className="t-copies">
 				{copies} {copies === 1 ? 'copy' : 'copies'}
 			</span>
 			<div className="t-info">
 				<div className="t-name">{name}</div>
 				<div className="t-owners">{owners.join(', ')}</div>
-				{size && size !== '?' && <div className="t-size">about {size}</div>}
+				{reason && <div className="t-reason">{reason}</div>}
+				{latest && <div className="t-date">Latest copy {latest}</div>}
+				{played && <div className="t-date">You've played {played}</div>}
+				{size && size !== '?' && <div className="t-size">About {size}</div>}
 			</div>
 		</Focusable>
 	);

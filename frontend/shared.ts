@@ -49,6 +49,26 @@ export function clearSavedSizes(): number {
 	return count;
 }
 
+// "Since your last visit": one timestamp per family group (Steam's newest latest-copy date seen),
+// never a list of games.
+const LAST_VISIT_KEY = 'lastVisit';
+let lastVisit: Record<string, number> = {};
+
+/** When the family library was last seen, or 0 for the first visit. */
+export const readLastVisit = (groupId: string): number => Number(lastVisit[groupId]) || 0;
+
+/** Remember what has been seen. Saving finishes in the background. Never throws. */
+export function writeLastVisit(groupId: string, mark: number | null) {
+	if (!groupId || !(mark! > 0) || lastVisit[groupId] === mark) return;
+	lastVisit = { ...lastVisit, [groupId]: mark! };
+	const warn = (e: unknown) => console.warn('[Family Library Tools] Could not save the last visit', e);
+	try {
+		config.set(LAST_VISIT_KEY, lastVisit).catch(warn);
+	} catch (e) {
+		warn(e);
+	}
+}
+
 /**
  * Read the saved settings and when sizes were last cleared. Call once when the plugin loads,
  * before anything uses the settings or the size service.
@@ -58,6 +78,12 @@ export async function init() {
 		sizesClearedAt = Number(await config.get(SIZES_CLEARED_KEY)) || 0;
 	} catch (_) {
 		/* never cleared */
+	}
+	try {
+		const saved = await config.get(LAST_VISIT_KEY);
+		if (saved && typeof saved === 'object' && !Array.isArray(saved)) lastVisit = { ...(saved as Record<string, number>) };
+	} catch (_) {
+		/* first visit */
 	}
 	await loadSettings({
 		load: () => config.get(SETTINGS_KEY),

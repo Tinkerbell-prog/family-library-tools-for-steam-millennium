@@ -1,9 +1,9 @@
 // Persists the core size service's cache in the Steam client's localStorage.
-// Only app IDs, listed sizes and lookup times are stored; never anything about the account.
+// Only app IDs, listed sizes, store categories and lookup times are stored; never anything about the account.
 
 const KEY = 'family-library-tools:size-cache';
 
-export type SizeEntries = Record<string, { gb: number | null; t: number }>;
+export type SizeEntries = Record<string, { gb: number | null; cats?: number[] | null; t: number }>;
 
 type Storage = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
 

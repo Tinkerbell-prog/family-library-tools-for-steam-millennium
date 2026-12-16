@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Built on the shared core from family-library-tools-for-steam v1.2.0.
+
+- **New** tag on games whose latest copy joined in the last 14 days, the latest copy's date on
+  each game, and a **Recently added** sort.
+- A line at the top says how many games joined the family library since your last visit, with
+  **Show them** and **Dismiss**. Only one date per family is saved, never a list of games.
+- **Narrow by number of players:** Multiplayer, Co-op, and One copy is enough (split screen or
+  Remote Play Together), from each game's store categories, checked as needed.
+- **Narrow by availability:** free to play games and games that can't be shared are now hidden
+  from the list, the counts, the picker and the size lookups, and can be shown dimmed with the reason.
+- **Never played by you** and **Played by you** filters, and your playtime on each game.
+- CSV export adds the date added, your playtime, and whether each game can be borrowed.
+- In Big Picture mode, the filter dialog has the new Players, Availability and Play state blocks,
+  and game tiles show the New tag, latest copy date, playtime and reason.
+
 ## 1.0.1 (2026-12-14)
 
 First version of the Millennium plugin, built on the shared core from

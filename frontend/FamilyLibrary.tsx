@@ -19,13 +19,14 @@ import {
 	parseLoginValue,
 	ApiError, RateLimitedError, NotInFamilyError,
 	filterApps, sortApps, copySummary, ownerCounts, pickRandomApp, toCsv, formatSize, sizePrefetchOrder,
+	isNew, hasPlayed, byAvailability, needsCategories, multiplayerCandidates, newSince, seenMark,
 } from './core/index.js';
 import { findClientSession, type Session } from './session';
-import { background, clearSavedSizes, family, sizes } from './shared';
+import { background, clearSavedSizes, family, readLastVisit, sizes, writeLastVisit } from './shared';
 import { getSettings } from './settings';
 import { openExternal, openFolder, openStorePage, runGame } from './steam-links';
 import { PLUGIN_VERSION, SUPPORT_TEXT, SUPPORT_URL } from './config';
-import { MENU_STYLES, STYLES } from './styles';
+import { MENU_STYLES, STYLES, TIP_STYLES } from './styles';
 import { LogoTile } from './logo';
 import { CheckRow, FilterBlock, RadioRow, SteamDialog, Tile, useSteamModal } from './gamepad-view';
 import { tabActions } from './navigation';
@@ -40,7 +41,10 @@ type FamilyLibraryData = {
 	apps: FamilyApp[];
 };
 type Mode = 'gte' | 'eq' | 'lte';
-type SortKey = 'copies' | 'name' | 'size';
+type SortKey = 'copies' | 'name' | 'size' | 'added';
+type Played = 'any' | 'never' | 'played';
+type Players = 'multi' | 'coop' | 'onecopy';
+type Avail = 'ok' | 'no';
 type Action = { label: string; primary?: boolean; onClick: () => void };
 type View =
 	| { kind: 'status'; message: string; error?: boolean; actions?: Action[]; tip?: boolean }
@@ -124,6 +128,58 @@ function markMenu(el: HTMLElement | null) {
 	painted[painted.length - 1].setAttribute('data-flt-root', 'desktop');
 }
 
+// Store-style tooltips for anything in the page with data-tip, in place of the client's plain
+// title tooltips, as on the browser extension's page. Shown under the hovered element at the
+// pointer, or above it when there's no room below. Desktop only: Big Picture has no hover.
+function useStoreTips(root: () => HTMLElement | null | undefined, on: boolean) {
+	useEffect(() => {
+		const el = root();
+		const doc = el?.ownerDocument;
+		const view = doc?.defaultView;
+		if (!on || !el || !doc || !view) return undefined;
+		if (!doc.getElementById('flt-tip-style')) {
+			const style = doc.createElement('style');
+			style.id = 'flt-tip-style';
+			style.textContent = TIP_STYLES;
+			doc.head.appendChild(style);
+		}
+		const tip = doc.createElement('div');
+		tip.className = 'flt-store-tip';
+		tip.hidden = true;
+		doc.body.appendChild(tip);
+		let tipFor: Element | null = null;
+		const hide = () => {
+			tip.hidden = true;
+			tipFor = null;
+		};
+		const over = (e: MouseEvent) => {
+			const t = e.target instanceof view.Element ? e.target.closest('[data-tip]') : null;
+			if (t === tipFor) return;
+			if (!t) return hide();
+			tipFor = t;
+			tip.textContent = t.getAttribute('data-tip');
+			tip.hidden = false;
+			const r = t.getBoundingClientRect();
+			const left = Math.max(8, Math.min(e.clientX - 12, view.innerWidth - tip.offsetWidth - 8));
+			const top = r.bottom + 6 + tip.offsetHeight <= view.innerHeight ? r.bottom + 6 : r.top - tip.offsetHeight - 6;
+			tip.style.left = `${left}px`;
+			tip.style.top = `${top}px`;
+		};
+		el.addEventListener('mouseover', over);
+		el.addEventListener('mouseleave', hide);
+		el.addEventListener('mousedown', hide);
+		el.addEventListener('scroll', hide, { capture: true, passive: true });
+		return () => {
+			el.removeEventListener('mouseover', over);
+			el.removeEventListener('mouseleave', hide);
+			el.removeEventListener('mousedown', hide);
+			el.removeEventListener('scroll', hide, { capture: true });
+			tip.remove();
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [on]);
+}
+
 const options = <T,>(list: [T, string][]) =>
 	list.map(([data, text]) => ({
 		data,
@@ -137,6 +193,7 @@ const options = <T,>(list: [T, string][]) =>
 const SORT_OPTIONS = options<string>([
 	['copies:-1', 'Most copies'],
 	['copies:1', 'Fewest copies'],
+	['added:-1', 'Recently added'],
 	['name:1', 'Name'],
 	['size:1', 'Smallest install'],
 	['size:-1', 'Largest install'],
@@ -146,6 +203,21 @@ const MODE_OPTIONS = options<Mode>([
 	['eq', 'exactly'],
 	['lte', 'at most'],
 ]);
+// Multiplayer rows, from store categories. Like the owner list, each checked row adds its games.
+const PLAYER_ROWS: [Players, string, string][] = [
+	['multi', 'Multiplayer', 'Any game you can play with others, on the same team or against each other.'],
+	['coop', 'Co-op', 'Play on the same team: online, on a LAN or on one screen.'],
+	[
+		'onecopy',
+		'One copy is enough',
+		'Split screen on one PC, or Remote Play Together, where the host streams the game to friends. Choose All games under Narrow by copies to include games only one person owns.',
+	],
+];
+const AVAIL_LABELS: Record<Avail, string> = { ok: 'Can be borrowed', no: "Can't be borrowed" };
+const PLAYED_LABELS: Record<Exclude<Played, 'any'>, string> = { never: 'Never played by you', played: 'Played by you' };
+const hours = (min: number) => `${Math.round(min / 6) / 10} h`;
+const day = (ms: number) => new Date(ms).toLocaleDateString();
+
 const supportReady = /^https:\/\//.test(SUPPORT_URL) && !SUPPORT_URL.includes('YOUR_');
 
 function Capsule({ appid, kind = 'capsule_184x69' }: { appid: number; kind?: string }) {
@@ -184,11 +256,14 @@ function Check({ checked, disabled, onChange, children }: { checked: boolean; di
 }
 
 // A filter name with its game count after it, like the store's tag list.
-function Counted({ count, children }: { count: number; children: ReactNode }) {
+// count is left out while it isn't known yet. tip adds a "(?)" with an explanation, like the
+// store's bundle label.
+function Counted({ count, tip, children }: { count?: number; tip?: string; children: ReactNode }) {
 	return (
-		<span className="cb-label">
+		<span className="cb-label" data-tip={tip}>
 			<span>{children}</span>
-			<i className="count">{count.toLocaleString()}</i>
+			{tip && <span className="info-tip">(?)</span>}
+			{count !== undefined && <i className="count">{count.toLocaleString()}</i>}
 		</span>
 	);
 }
@@ -229,6 +304,16 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 	const [ownerSel, setOwnerSel] = useState<Set<string> | null>(null);
 	const [sortKey, setSortKey] = useState<SortKey>('copies');
 	const [sortDir, setSortDir] = useState<1 | -1>(-1);
+	const [played, setPlayed] = useState<Played>('any');
+	const [players, setPlayers] = useState<Set<Players>>(new Set());
+	const [avail, setAvail] = useState<Set<Avail>>(new Set(['ok'] as Avail[]));
+	// Since your last visit: the games, the mark to save once they're dismissed, and "Show them".
+	const [newIds, setNewIds] = useState<Set<number>>(new Set());
+	const [newMark, setNewMark] = useState<number | null>(null);
+	const [onlyNew, setOnlyNew] = useState(false);
+	const [catBusy, setCatBusy] = useState(false);
+	const [catProgress, setCatProgress] = useState('');
+	const [catBlocked, setCatBlocked] = useState(false); // stopped by an error; tried again when the filter changes
 	const [sizeOn, setSizeOn] = useState(false);
 	const [sizeMax, setSizeMax] = useState('5');
 	const [allowUnknown, setAllowUnknown] = useState(false);
@@ -250,6 +335,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 	const supportTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const unmounted = useRef(false);
 	const gamepad = useGamepadUI();
+	useStoreTips(() => anchor.current?.parentElement, !gamepad);
 
 	const refreshSizes = () => setSizeVersion((v) => v + 1);
 
@@ -333,6 +419,14 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 				})) as FamilyLibraryData);
 			if (keep && !cached) background.remember(s.steamid, data);
 			if (unmounted.current) return;
+			// Games whose newest copy joined after the saved mark. The mark moves on when the line is
+			// dismissed, or right away when nothing is new. The first visit only sets the mark.
+			const mark = seenMark(data.apps) ?? Date.now();
+			const joined = newSince(data.apps, readLastVisit(data.groupId)) as FamilyApp[];
+			if (!joined.length) writeLastVisit(data.groupId, mark);
+			setNewIds(new Set(joined.map((a) => a.appid)));
+			setNewMark(mark);
+			setOnlyNew(false);
 			setLib(data);
 			setOwnerSel(null);
 			setPick(null);
@@ -370,11 +464,28 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 	}, []);
 
 	// ------------------------------------------------------------------ derived
-	const filters = { mode, n, query, ownerIds: ownerSel };
+	// Like the other lists: each checked row narrows to those games, and nothing checked (or both)
+	// shows every game. Starts with only "Can be borrowed" checked, so the others are hidden.
+	const excluded: 'hide' | 'show' | 'only' = avail.size !== 1 ? 'show' : avail.has('ok') ? 'hide' : 'only';
+	const catsOf = (appid: number) => sizes().categoriesOf(appid);
+	const filters = {
+		mode, n, query, ownerIds: ownerSel, played, excluded, multiplayer: players, catsOf,
+		appids: onlyNew ? newIds : null,
+	};
 	const shown: FamilyApp[] = lib ? filterApps(lib.apps, filters) : [];
 	const rows: FamilyApp[] = sortApps(shown, { key: sortKey, dir: sortDir, sizeOf: sizes().known });
-	const summary = useMemo(() => (lib ? copySummary(lib.apps) : null), [lib]);
-	const counts = useMemo<Record<string, number>>(() => (lib ? (ownerCounts(lib.apps) as Record<string, number>) : {}), [lib]);
+	const pool: FamilyApp[] = useMemo(() => (lib ? byAvailability(lib.apps, excluded) : []), [lib, excluded]);
+	const summary = useMemo(() => (lib ? copySummary(lib.apps, { excluded }) : null), [lib, excluded]);
+	const counts = useMemo<Record<string, number>>(
+		() => (lib ? (ownerCounts(lib.apps, { excluded }) as Record<string, number>) : {}),
+		[lib, excluded],
+	);
+	const playedCount = useMemo(() => pool.filter(hasPlayed).length, [pool]);
+	const excludedCount = useMemo(() => (lib ? lib.apps.filter((a) => a.excluded).length : 0), [lib]);
+	// Multiplayer counts appear once every shown game's categories are known.
+	const playerCounts: Partial<Record<Players, number>> = needsCategories(pool, catsOf).length
+		? {}
+		: Object.fromEntries(PLAYER_ROWS.map(([v]) => [v, filterApps(pool, { excluded: 'show', multiplayer: v, catsOf }).length]));
 	const memberOrder = useMemo(
 		() => (lib ? lib.memberIds.slice().sort((a, b) => (lib.members[a] || a).localeCompare(lib.members[b] || b)) : []),
 		[lib],
@@ -401,13 +512,91 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 		setOwnerSel(next.size ? next : null);
 	}
 
+	const toggleIn = <T,>(set: Set<T>, value: T, on: boolean) => {
+		const next = new Set(set);
+		if (on) next.add(value);
+		else next.delete(value);
+		return next;
+	};
+	function togglePlayers(value: Players, on: boolean) {
+		setPlayers((p) => toggleIn(p, value, on));
+		setCatBlocked(false);
+	}
+	const toggleAvail = (value: Avail, on: boolean) => setAvail((a) => toggleIn(a, value, on));
+	const togglePlayed = (value: Played, on: boolean) => setPlayed(on ? value : 'any');
+
+	// Look up store categories for the games the other filters show, most copies first like the
+	// size lookups, one at a time through the size service (throttled and cached), while a
+	// multiplayer row is checked. The list fills in as they arrive.
+	const catState = useRef({ running: false, filters, lib });
+	catState.current.filters = filters;
+	catState.current.lib = lib;
+	const unknownCats = (): number[] => {
+		const { filters: f, lib: l } = catState.current;
+		if (!l || !f.multiplayer.size) return [];
+		const unknown = multiplayerCandidates(l.apps, f).filter((a: FamilyApp) => catsOf(a.appid) === undefined);
+		return sortApps(unknown, { key: 'copies', dir: -1 }).map((a: FamilyApp) => a.appid);
+	};
+	// Runs after every render, like the extension's, so widening another filter picks up new games.
+	useEffect(() => {
+		const job = catState.current;
+		if (job.running || catBlocked || !players.size || !unknownCats().length) return;
+		job.running = true;
+		setCatBusy(true);
+		const release = background.pageLookups();
+		(async () => {
+			let done = 0;
+			try {
+				for (;;) {
+					if (unmounted.current) break;
+					const todo = unknownCats();
+					if (!todo.length) break;
+					const mins = Math.ceil((todo.length * sizes().gapMs) / 60000);
+					setCatProgress(`Checking ${todo.length} ${todo.length === 1 ? 'game' : 'games'}...${todo.length > 30 ? ` (about ${mins} min)` : ''}`);
+					await sizes().lookupCategories(todo[0]);
+					if (++done % 5 === 0) refreshSizes();
+				}
+				setCatProgress('');
+			} catch (e: any) {
+				setCatBlocked(true);
+				setCatProgress(e?.message || String(e));
+			} finally {
+				release();
+				job.running = false;
+				if (!unmounted.current) {
+					setCatBusy(false);
+					refreshSizes();
+				}
+			}
+		})();
+	});
+
+	// Show only the new games, clearing the other filters so none of them is hidden.
+	function toggleOnlyNew() {
+		if (!onlyNew) {
+			setFilter('gte', 0);
+			setQuery('');
+			setOwnerSel(null);
+			setPlayed('any');
+			setPlayers(new Set());
+			setAvail(new Set(['ok'] as Avail[]));
+		}
+		setOnlyNew(!onlyNew);
+	}
+	function dismissWhatsNew() {
+		if (lib) writeLastVisit(lib.groupId, newMark);
+		setNewIds(new Set());
+		setOnlyNew(false);
+	}
+
 	async function loadSizesForShown() {
 		if (sizeJob) {
 			sizeJob.cancel = true;
 			return;
 		}
-		// Most copies first, whatever the table's sort (same order as the browser extension).
-		const todo: number[] = sizePrefetchOrder(shown, sizes().known);
+		// Most copies first, whatever the table's sort (same order as the browser extension). With a
+		// multiplayer row checked, this includes games still waiting for their categories.
+		const todo: number[] = sizePrefetchOrder(lib ? multiplayerCandidates(lib.apps, filters) : [], sizes().known);
 		if (!todo.length) {
 			setSizeProgress('All shown sizes are loaded.');
 			return;
@@ -436,7 +625,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 	}
 
 	function onClearSizes() {
-		if (sizeJob || picking) return;
+		if (sizeJob || picking || catBusy) return;
 		const count = clearSavedSizes();
 		const msg = count ? `Cleared ${count} saved ${count === 1 ? 'size' : 'sizes'}.` : 'No sizes were saved.';
 		setSizeProgress(msg);
@@ -480,7 +669,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 		if (!lib) return;
 		setExportMsg('Saving...');
 		try {
-			const r = (await backend.save_csv(toCsv(lib.apps, sizes().known))) as { ok?: boolean; path?: string; folder?: string; error?: string };
+			const r = (await backend.save_csv(toCsv(lib.apps, sizes().known, { excluded }))) as { ok?: boolean; path?: string; folder?: string; error?: string };
 			if (r?.ok && r.path) {
 				setExportMsg(`Saved to ${r.path}`);
 				if (r.folder) openFolder(r.folder);
@@ -565,6 +754,39 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 			)}
 		</>
 	);
+	const playerFilters = (
+		<>
+			{PLAYER_ROWS.map(([value, label, tip]) => (
+				<Check key={value} checked={players.has(value)} onChange={(on) => togglePlayers(value, on)}>
+					<Counted count={playerCounts[value]} tip={tip}>
+						{label}
+					</Counted>
+				</Check>
+			))}
+			{(catBusy || catProgress) && (
+				<div className="muted progress">
+					{catBusy && <Spinner className="spinner" />}
+					{catProgress}
+				</div>
+			)}
+		</>
+	);
+	const availFilters = (['ok', 'no'] as Avail[]).map((value) => (
+		<Check key={value} checked={avail.has(value)} onChange={(on) => toggleAvail(value, on)}>
+			<Counted count={value === 'ok' ? (lib?.apps.length ?? 0) - excludedCount : excludedCount}>{AVAIL_LABELS[value]}</Counted>
+		</Check>
+	));
+	const playedFilters = (['never', 'played'] as const).map((value) => (
+		<Check key={value} checked={played === value} onChange={(on) => togglePlayed(value, on)}>
+			<Counted count={value === 'played' ? playedCount : pool.length - playedCount}>{PLAYED_LABELS[value]}</Counted>
+		</Check>
+	));
+	const PLAYERS_HINT = "From each game's store page, checked as needed and saved with install sizes.";
+	const AVAIL_HINT = "Some games can't be borrowed: free to play games, and games whose publisher doesn't allow sharing.";
+	const newCount = newIds.size;
+	const whatsNewText = `${newCount.toLocaleString()} ${newCount === 1 ? 'game' : 'games'} joined your family library since your last visit.`;
+	const showNewLabel = onlyNew ? 'Show all games' : newCount === 1 ? 'Show it' : 'Show them';
+
 	const pickOptions = (
 		<>
 			<Check checked={sizeOn} onChange={setSizeOn}>
@@ -587,7 +809,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 			<Check checked={allowUnknown} disabled={!sizeOn} onChange={setAllowUnknown}>
 				Allow unknown sizes
 			</Check>
-			<p className="hint">Picks from the games currently shown, so search, copy count and owner filters all apply.</p>
+			<p className="hint">Picks from the games currently shown, so every filter applies.</p>
 		</>
 	);
 	const pickResult = (
@@ -641,7 +863,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 					description={
 						<>
 							Choose which family games this tab shows.{' '}
-							{rows.length.toLocaleString()} of {(lib?.apps.length ?? 0).toLocaleString()} games match.
+							{rows.length.toLocaleString()} of {pool.length.toLocaleString()} games match.
 						</>
 					}
 				>
@@ -703,6 +925,44 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 							)}
 						</FilterBlock>
 					)}
+					<FilterBlock title="Players">
+						{PLAYER_ROWS.map(([value, label]) => (
+							<CheckRow
+								key={value}
+								checked={players.has(value)}
+								onChange={(on) => togglePlayers(value, on)}
+								label={label}
+								count={playerCounts[value]}
+							/>
+						))}
+						<div className="fd-hint">
+							{catBusy && <Spinner className="spinner" />}
+							{catProgress || PLAYERS_HINT}
+						</div>
+					</FilterBlock>
+					<FilterBlock title="Availability">
+						{(['ok', 'no'] as Avail[]).map((value) => (
+							<CheckRow
+								key={value}
+								checked={avail.has(value)}
+								onChange={(on) => toggleAvail(value, on)}
+								label={AVAIL_LABELS[value]}
+								count={value === 'ok' ? (lib?.apps.length ?? 0) - excludedCount : excludedCount}
+							/>
+						))}
+						<div className="fd-hint">{AVAIL_HINT}</div>
+					</FilterBlock>
+					<FilterBlock title="Play state">
+						{(['never', 'played'] as const).map((value) => (
+							<CheckRow
+								key={value}
+								checked={played === value}
+								onChange={(on) => togglePlayed(value, on)}
+								label={PLAYED_LABELS[value]}
+								count={value === 'played' ? playedCount : pool.length - playedCount}
+							/>
+						))}
+					</FilterBlock>
 				</SteamDialog>,
 				' flt-filters',
 			),
@@ -751,7 +1011,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 				<MenuItem disabled={!lib} onSelected={loadSizesForShown}>
 					{sizeJob ? 'Stop loading sizes' : 'Load sizes for shown games'}
 				</MenuItem>
-				<MenuItem disabled={!!sizeJob || picking} onSelected={onClearSizes}>
+				<MenuItem disabled={!!sizeJob || picking || catBusy} onSelected={onClearSizes}>
 					Clear saved sizes
 				</MenuItem>
 				<MenuItem disabled={!lib} onSelected={exportCsv}>
@@ -808,6 +1068,11 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 		query && `"${query}"`,
 		!(mode === 'gte' && n === 0) && `${MODE_OPTIONS.find((o) => o.data === mode)?.text} ${n} ${n === 1 ? 'copy' : 'copies'}`,
 		ownerSel && `owned by ${[...ownerSel].map((id) => lib?.members[id] || id).join(' or ')}`,
+		players.size > 0 && PLAYER_ROWS.filter(([v]) => players.has(v)).map(([, label]) => label.toLowerCase()).join(' or '),
+		excluded === 'only' && "can't be borrowed",
+		excluded === 'show' && "including games that can't be borrowed",
+		played !== 'any' && PLAYED_LABELS[played].toLowerCase(),
+		onlyNew && 'new since your last visit',
 	].filter(Boolean);
 
 	return (
@@ -902,7 +1167,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 								Pick a random game
 							</Button>
 							<span className="g-summary">
-								{rows.length.toLocaleString()} of {lib.apps.length.toLocaleString()} games
+								{rows.length.toLocaleString()} of {pool.length.toLocaleString()} games
 								{activeFilters.length ? `: ${activeFilters.join(', ')}` : ` in ${lib.groupName || 'your family'}`}
 							</span>
 							<span className="spacer" />
@@ -919,6 +1184,13 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 								</span>
 							)}
 						</Focusable>
+						{newCount > 0 && (
+							<Focusable className="g-new" flow-children="row">
+								<span className="spacer">{whatsNewText}</span>
+								<Button onClick={toggleOnlyNew}>{showNewLabel}</Button>
+								<Button onClick={dismissWhatsNew}>Dismiss</Button>
+							</Focusable>
+						)}
 						<Focusable className="g-grid" flow-children="grid">
 							{rows.map((a) => (
 								<Tile
@@ -928,6 +1200,10 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 									copies={a.copies}
 									owners={a.owners}
 									size={formatSize(sizes().known(a.appid))}
+									isNew={isNew(a) || newIds.has(a.appid)}
+									latest={a.acquiredAt ? day(a.acquiredAt) : undefined}
+									played={a.playtimeMin! > 0 ? hours(a.playtimeMin!) : undefined}
+									reason={a.excluded ? a.excludeReason : null}
 								/>
 							))}
 						</Focusable>
@@ -954,9 +1230,17 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 									/>
 								</div>
 							</Focusable>
+							{newCount > 0 && (
+								<Focusable className="whats-new" flow-children="row">
+									<span>{whatsNewText}</span>
+									<TextLink onActivate={toggleOnlyNew}>{showNewLabel}</TextLink>
+									<span className="spacer" />
+									<TextLink onActivate={dismissWhatsNew}>Dismiss</TextLink>
+								</Focusable>
+							)}
 							<Focusable className="resultsbar" flow-children="row">
 								<span>
-									{rows.length.toLocaleString()} of {lib.apps.length.toLocaleString()} games match your filters.
+									{rows.length.toLocaleString()} of {pool.length.toLocaleString()} games match your filters.
 								</span>
 								<span className="spacer" />
 								<span className="muted">{exportMsg}</span>
@@ -967,13 +1251,26 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 								{rows.map((a) => {
 									const entry = sizes().known(a.appid);
 									return (
-										<Focusable key={a.appid} className="result" onActivate={() => openStorePage(a.appid)}>
+										<Focusable
+											key={a.appid}
+											className={`result${a.excluded ? ' excluded' : ''}`}
+											onActivate={() => openStorePage(a.appid)}
+											data-tip={a.playtimeMin! > 0 ? `You've played ${hours(a.playtimeMin!)}` : undefined}
+										>
 											<Capsule appid={a.appid} />
 											<div className="r-main">
-												<div className="r-name">{a.name}</div>
-												<div className="r-owners">{a.owners.join(', ')}</div>
+												<div className="r-name">
+													{a.name}
+													{(isNew(a) || newIds.has(a.appid)) && <span className="r-tag new">New</span>}
+												</div>
+												<div className="r-owners">
+													{a.owners.join(', ')}
+													{/* Steam gives one date per game: when the newest copy joined. */}
+													{a.acquiredAt ? ` · Latest copy ${day(a.acquiredAt)}` : ''}
+												</div>
+												{a.excluded && <div className="r-reason">{a.excludeReason}</div>}
 											</div>
-											<div className="r-size" title={entry && entry.gb === null ? 'No storage requirement listed on the store page' : undefined}>
+											<div className="r-size" data-tip={entry && entry.gb === null ? 'No storage requirement listed on the store page' : undefined}>
 												{formatSize(entry)}
 											</div>
 											<div className="r-copies">
@@ -999,11 +1296,25 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 
 							<Section title="Narrow by owner">{ownerFilters}</Section>
 
+							<Section title="Narrow by number of players">
+								{playerFilters}
+								<p className="hint">{PLAYERS_HINT}</p>
+							</Section>
+
+							<Section title="Narrow by availability" startClosed>
+								{availFilters}
+								<p className="hint">{AVAIL_HINT}</p>
+							</Section>
+
+							<Section title="More filters" startClosed>
+								{playedFilters}
+							</Section>
+
 							<Section title="Install sizes" startClosed>
 								<Button className="wide" onClick={loadSizesForShown}>
 									{sizeJob ? 'Stop' : 'Load sizes for shown games'}
 								</Button>
-								<Button className="wide" disabled={!!sizeJob || picking} onClick={onClearSizes}>
+								<Button className="wide" disabled={!!sizeJob || picking || catBusy} onClick={onClearSizes}>
 									Clear saved sizes
 								</Button>
 								{(sizeJob || sizeProgress) && (

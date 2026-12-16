@@ -11,6 +11,9 @@ export const STYLES = `
   display:flex; flex-direction:column; height:100%; min-height:0; width:100%; min-width:0; overflow:hidden;
   box-sizing:border-box; }
 .flt * { box-sizing:border-box; }
+/* No scroll anchoring: when a filter adds games above the ones in view, the browser would keep those
+   in place and jump far down the list. The page keeps its scroll position instead. */
+.flt, .flt * { overflow-anchor:none; }
 .flt b, .flt strong { font-weight:500; }
 /* Header band like the store's "All Products": lined up with the results, on a blue band that
    fades out at both ends. */
@@ -90,6 +93,15 @@ export const STYLES = `
 .flt .r-name { font-size:15px; color:var(--text); overflow-wrap:anywhere; }
 .flt .result:hover .r-name { color:#fff; }
 .flt .r-owners { margin-top:3px; font-size:12px; color:var(--dim); overflow-wrap:anywhere; }
+/* The store's green "New" tag after a game's name, and the reason a game can't be borrowed. */
+.flt .r-tag { display:inline-block; margin-left:8px; padding:0 5px; border-radius:2px; vertical-align:2px;
+  font-size:10px; line-height:16px; text-transform:uppercase; letter-spacing:.3px; }
+.flt .r-tag.new { background:#4c6b22; color:#d2efa9; }
+.flt .r-reason { margin-top:2px; font-size:12px; color:#c9a45c; overflow-wrap:anywhere; }
+.flt .result.excluded img, .flt .result.excluded .r-name, .flt .result.excluded .r-copies { opacity:.5; }
+/* Since your last visit: the store's family banner look, with the family tag's blue as an edge. */
+.flt .whats-new { display:flex; align-items:center; gap:10px; padding:8px 10px; margin-top:2px; background:var(--block);
+  border-left:3px solid #47bfff; font-size:13px; color:#acb2b8; }
 .flt .r-size { flex:none; width:70px; text-align:right; font-size:12px; color:var(--dim); white-space:nowrap; }
 /* Copies sit where the store puts the price: plain text, right aligned. */
 .flt .r-copies { flex:none; width:90px; text-align:right; font-size:14px; color:var(--muted); white-space:nowrap; }
@@ -119,6 +131,9 @@ export const STYLES = `
 .flt .cb-label { display:inline-flex; align-items:baseline; gap:8px; }
 .flt .cb .count { color:var(--dim); font-size:12px; }
 .flt .cb.on .count { color:#d8ecfb; }
+/* "(?)" after a label that has a tooltip, as on the store's bundle label. */
+.flt .info-tip { color:var(--muted); font-size:12px; cursor:default; }
+.flt .cb.on .info-tip { color:#d8ecfb; }
 .flt .size-row, .flt .custom-row { display:flex; align-items:center; gap:8px; }
 .flt .size-row { padding-left:4px; }
 .flt .custom { display:flex; flex-direction:column; gap:6px; margin-top:4px; padding-top:8px; border-top:1px solid var(--line); }
@@ -183,6 +198,10 @@ export const STYLES = `
   background:#1a9fff; border-color:#1a9fff; }
 .flt.flt.gamepad .cb svg { color:#fff; }
 .flt.gamepad .panel { background:var(--block); }
+.flt.gamepad .r-tag { font-size:12px; line-height:18px; }
+.flt.gamepad .r-reason, .flt.gamepad .whats-new { font-size:14px; }
+.flt.gamepad .whats-new { border-left-color:#1a9fff; color:var(--text); }
+.flt.gamepad .info-tip, .flt.gamepad .cb.on .info-tip { color:var(--muted); font-size:14px; }
 
 /* Big Picture tab: a grid of tall game tiles like Steam's own library tabs. A focused tile grows
    and shows the game's name, owners and size over its art. */
@@ -209,7 +228,14 @@ export const STYLES = `
 .flt .tile:hover .t-info, .flt .tile.gpfocus .t-info { opacity:1; }
 .flt .t-name { color:#fff; font-size:15px; font-weight:500; overflow-wrap:anywhere; }
 .flt .t-owners { margin-top:2px; color:#dcdedf; font-size:13px; overflow-wrap:anywhere; }
-.flt .t-size { color:var(--muted); font-size:13px; }
+.flt .t-size, .flt .t-date { color:var(--muted); font-size:13px; }
+.flt .t-reason { color:#c9a45c; font-size:13px; }
+/* New games get Steam's green tag in the corner; games that can't be borrowed are dimmed. */
+.flt .t-new { position:absolute; left:8px; top:8px; padding:0 8px; border-radius:2px; background:#4c6b22; color:#d2efa9;
+  font-size:12px; line-height:20px; text-transform:uppercase; letter-spacing:.3px; }
+.flt .tile.excluded .t-art { opacity:.45; }
+.flt .g-new { display:flex; align-items:center; gap:16px; margin:-8px 0 20px; padding:10px 14px; background:#23262e;
+  border-left:3px solid #1a9fff; color:#dcdedf; font-size:15px; }
 
 /* The Big Picture tab's Filter and Pick dialogs, which Steam draws outside the page. They follow
    Steam's own Library Filters dialog: a bordered panel, full-width choice rows that turn white when
@@ -243,10 +269,22 @@ export const STYLES = `
 .flt-dialog .fd-check.gpfocuswithin, .flt-dialog .fd-check.gpfocus { background:#fff; color:#0e141b; }
 .flt-dialog .fd-check.gpfocuswithin .DialogToggle_Label { color:#0e141b; }
 .flt-dialog .fd-action { padding:6px 12px; color:#8b929a; cursor:pointer; }
+.flt-dialog .fd-hint { padding:6px 12px 0; color:#8b929a; font-size:14px; }
+.flt-dialog .fd-hint .spinner { width:16px; height:16px; margin-right:8px; vertical-align:middle; }
 .flt-dialog .field.search { display:block; max-width:none; }
 .flt-dialog .custom-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .flt-dialog .d-actions { display:flex; gap:12px; }
 .flt-dialog .pick-result img { max-width:100%; }
+`;
+
+// The page's tooltips (see useStoreTips in FamilyLibrary.tsx), like the store's: a light grey box
+// with dark text and a soft shadow. They sit on the window's body, outside the page, so nothing
+// the page scrolls or clips can cut them off.
+export const TIP_STYLES = `
+.flt-store-tip { position:fixed; z-index:1500; max-width:275px; padding:5px 8px; border-radius:3px;
+  background:#c2c2c2; color:#3d3d3f; font-family:"Motiva Sans", Arial, Helvetica, sans-serif; font-size:12px;
+  line-height:1.4; box-shadow:0 0 3px #000; pointer-events:none; overflow-wrap:anywhere; }
+.flt-store-tip[hidden] { display:none; }
 `;
 
 // Styles for the panel in Millennium's plugin menu, which renders outside the page above.

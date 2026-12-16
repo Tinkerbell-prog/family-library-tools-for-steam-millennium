@@ -9,8 +9,12 @@ games you own enough copies of.
 
 - **See how many copies you have.** Every game in your family library shows how many members own
   it, so the ones with enough copies for your group stand out.
-- **Narrow it down.** Show only games with enough copies for everyone playing, search by name, or
-  stick to games owned by certain family members.
+- **Narrow it down.** Show only games with enough copies for everyone playing, search by name,
+  stick to games owned by certain family members, or find the ones you've never played.
+- **Find something to play together.** Filter to multiplayer or co-op games, or to games where one
+  copy is enough (split screen or Remote Play Together).
+- **See what's new.** Recently added games are tagged, and the page tells you which games joined
+  since your last visit.
 - **Let it pick for you.** Can't decide? The random picker chooses a game from your list. Turn on
   the install size limit to keep it to quick downloads, so nobody is stuck waiting before the
   fun starts.
@@ -53,14 +57,15 @@ login never leaves Steam's own domains.
   the `steamLoginSecure` cookie the client's built-in Store is signed in with. It is kept in memory
   only, never saved and never logged.
 - **Where requests go:** `api.steampowered.com` (your family group, shared games and owners),
-  `store.steampowered.com` (install sizes) and `steamcommunity.com` (members' display names).
+  `store.steampowered.com` (install sizes and store categories, such as multiplayer) and `steamcommunity.com` (members' display names).
   The plugin's backend refuses any other address.
-- **What is stored:** listed install sizes per app ID, in the Steam client's local storage, for up
+- **What is stored:** listed install sizes and store categories per app ID, in the Steam client's local storage, for up
   to 30 days. Sizes are public store data and nothing about your account is saved, but the list of
   games does reflect your family's library. **Clear saved sizes** on the Family Library page
   deletes them.
-- **Settings:** the two background options, and the time you last cleared saved sizes, are saved
-  in Millennium's own config file.
+- **Settings:** the two background options, the time you last cleared saved sizes, and for "since
+  your last visit" one date per family group (the newest date Steam gave a family game when you
+  last looked, never a list of games) are saved in Millennium's own config file.
 - **What is written to disk:** only the CSV export, and only when you click **Export CSV**.
 - **Background loading:** off unless you turn it on (see below). When on, the plugin uses your
   Steam session shortly after Steam starts, without you opening the page. It still talks only to
@@ -78,7 +83,13 @@ login never leaves Steam's own domains.
   them without notice.
 - Install sizes come from each game's listed storage requirement, because the family API has no
   size data. They are estimates, and some games list none. Steam allows roughly 200 lookups per
-  5 minutes, so lookups are spaced 1.6 s apart and cached for 30 days.
+  5 minutes, so lookups are spaced 1.6 s apart and cached for 30 days. The multiplayer filter uses
+  the same lookup, so it checks games as needed, most copies first, and shows a count while it does.
+- Steam gives one date per game: when its newest copy joined the family library, so the page shows
+  "Latest copy" rather than when the first copy did. Games that become borrowable without a
+  purchase (a new member joins, for example) keep their old date and don't count as new.
+- Games that can't be borrowed (free to play games, and games whose publisher doesn't allow
+  sharing) are hidden by default and never counted as copies. **Narrow by availability** shows them.
 - Two optional background features live in the plugin's panel in the Millennium plugin menu
   (choose **Family Library Tools**), and in Big Picture mode under **Settings** in the Family Library
   tab's options (menu button). Both are off by default:
