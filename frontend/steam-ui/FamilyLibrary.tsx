@@ -8,6 +8,7 @@ import {
 	DialogCheckbox,
 	Dropdown,
 	Focusable,
+	focusRingClasses,
 	Menu,
 	MenuItem,
 	showContextMenu,
@@ -242,6 +243,35 @@ function Capsule({ appid, kind = 'capsule_184x69' }: { appid: number; kind?: str
 
 // Steam's TextField passes placeholder through to its input (the Millennium docs use it),
 // but the generated types leave it out.
+// With a controller, Steam draws its focus ring in a layer above the page. When the stick is first
+// held, focus moves on before the list has scrolled, so for a moment the ring showed over the header
+// or through the strip behind Steam's button bar. While the focused game is outside the list, the
+// page hides Steam's ring; it shows again once the game has scrolled back into view. Steam's class
+// names are hashed, so the host looks the name up. Returns the style to add, or '' for none.
+const ringClass = (focusRingClasses as Record<string, string> | undefined)?.FocusRing;
+function useRingInsideList(root: () => HTMLElement | null | undefined, on: boolean) {
+	const [outside, setOutside] = useState(false);
+	useEffect(() => {
+		const page = root();
+		const list = page?.querySelector<HTMLElement>('.body');
+		if (!on || !ringClass || !page || !list) return undefined;
+		const check = () => {
+			const el = page.ownerDocument.activeElement;
+			if (!el || !list.contains(el)) return setOutside(false);
+			const game = el.getBoundingClientRect();
+			const view = list.getBoundingClientRect();
+			setOutside(game.top < view.top - 1 || game.bottom > view.bottom + 1);
+		};
+		list.addEventListener('scroll', check, { passive: true });
+		page.addEventListener('focusin', check);
+		return () => {
+			list.removeEventListener('scroll', check);
+			page.removeEventListener('focusin', check);
+		};
+	}, [on]);
+	return on && outside && ringClass ? `.${CSS.escape(ringClass)} { visibility:hidden !important; }` : '';
+}
+
 const placeholder = (text: string) => ({ placeholder: text }) as Partial<TextFieldProps>;
 
 // Steam's dialog button, styled like the store's buttons; primary gets the highlighted style.
@@ -352,6 +382,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 		keepFilters(embedded, seq, { mode, n, query, ownerSel, sortKey, sortDir, played, players, avail, onlyNew, sizeOn, sizeMax, allowUnknown });
 	}, [embedded, seq, mode, n, query, ownerSel, sortKey, sortDir, played, players, avail, onlyNew, sizeOn, sizeMax, allowUnknown]);
 	useStoreTips(() => anchor.current?.parentElement, !gamepad);
+	const ringOutside = useRingInsideList(() => anchor.current?.parentElement, gamepad && !embedded);
 
 	const refreshSizes = () => setSizeVersion((v) => v + 1);
 
@@ -1129,6 +1160,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 	return (
 		<Focusable className={['flt', gamepad && 'gamepad', embedded && 'embedded'].filter(Boolean).join(' ')} {...padButtons}>
 			<style>{STYLES}</style>
+			{ringOutside && <style>{ringOutside}</style>}
 			<span ref={anchor} hidden />
 
 			{!embedded && <div className="top">
