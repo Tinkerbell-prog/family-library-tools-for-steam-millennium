@@ -10,11 +10,26 @@ import { LogoMark } from './logo';
 import { NewCountBadge } from './count-badge';
 import { openFamilyLibrary } from './navigation';
 import { patchObserverRender } from './observer-render';
-import { ENTRY_KEY, findAncestorInstance, findFiber, insertAfterSearch, isSidebarComponent } from './library-tree';
+import {
+	ENTRY_KEY,
+	findAncestorInstance,
+	findFiber,
+	insertAfterSearch,
+	isSidebarComponent,
+} from './library-tree';
+import { isDesktopLibraryPath, startLookup, steamWindowPath, type RetryPlan } from './ui-lookup';
 import { SIDEBAR_STYLES } from './styles';
 
 const LOG = '[Family Library Tools]';
-const POLL_MS = 2000;
+// The desktop window's page address is checked every 300 ms, which is cheap. Each time a library
+// page opens, the React tree is walked to find the sidebar: every 300 ms for 3 s, then slower up
+// to every 2 s, for about a minute in all.
+const POLL_MS = 300;
+const VISIT_TRIES = 40;
+const VISIT: RetryPlan = { fastMs: 300, fastTries: 10, maxMs: 2000, slowAfter: Infinity, slowMs: 0 };
+// If the address can't be read: look every 2 s for about 30 s, then slower up to every 5 s, and
+// after about 10 minutes every 30 s.
+const FALLBACK: RetryPlan = { fastMs: 2000, fastTries: 15, maxMs: 5000, slowAfter: 130, slowMs: 30000 };
 
 const SidebarEntry = () => (
 	<ErrorBoundary>
@@ -35,8 +50,6 @@ const isLibraryContainer = (instance: any) =>
 
 export function patchLibrarySidebar(): () => void {
 	let active = true;
-	let stopped = false;
-	let timer: ReturnType<typeof setTimeout> | undefined;
 	let unpatchContainer: (() => void) | null = null;
 	let Sidebar: ((props: any) => any) | null = null;
 	let Wrapped: ((props: any) => any) | null = null;
@@ -99,22 +112,20 @@ export function patchLibrarySidebar(): () => void {
 		return true;
 	};
 
-	const tick = () => {
-		if (stopped) return;
-		try {
-			if (scan()) return;
-		} catch (e) {
-			console.warn(LOG, 'Library sidebar patch failed; skipping the sidebar button', e);
-			return;
-		}
-		timer = setTimeout(tick, POLL_MS);
-	};
-
-	tick();
+	const lookup = startLookup({
+		where: () => steamWindowPath(false),
+		wanted: isDesktopLibraryPath,
+		scan,
+		pollMs: POLL_MS,
+		visitTries: VISIT_TRIES,
+		visit: VISIT,
+		fallback: FALLBACK,
+		onMissing: () => console.warn(LOG, 'Library sidebar not found; the sidebar button may be missing'),
+		onError: (e) => console.warn(LOG, 'Library sidebar patch failed; skipping the sidebar button', e),
+	});
 	return () => {
 		active = false;
-		stopped = true;
-		clearTimeout(timer);
+		lookup.stop();
 		unpatchContainer?.();
 	};
 }

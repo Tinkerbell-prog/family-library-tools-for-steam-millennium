@@ -10,9 +10,18 @@ import { FamilyLibrary } from './FamilyLibrary';
 import { tabActions } from './navigation';
 import { NewCountBadge } from './count-badge';
 import { addLibraryTab, findFiber, isLibraryTabsComponent, TAB_ID } from './library-tree';
+import { isGamepadLibraryPath, startLookup, steamWindowPath, type RetryPlan } from './ui-lookup';
 
 const LOG = '[Family Library Tools]';
+// Big Picture's page address is checked every 300 ms, which is cheap. Each time the library opens,
+// the React tree is walked to find its tabs: every 300 ms for 3 s, then slower up to every 2 s,
+// for about a minute in all.
 const POLL_MS = 300;
+const VISIT_TRIES = 40;
+const VISIT: RetryPlan = { fastMs: 300, fastTries: 10, maxMs: 2000, slowAfter: Infinity, slowMs: 0 };
+// If the address can't be read: in Big Picture, look quickly for about 6 s, then slower up to every
+// 2 s, and after about 10 minutes every 30 s. Entering Big Picture again starts over.
+const FALLBACK: RetryPlan = { fastMs: 300, fastTries: 20, maxMs: 2000, slowAfter: 300, slowMs: 30000 };
 const GAMEPAD_UI = 4; // Steam's EUIMode.GamePad
 
 // The same buttons as Steam's library tabs: X filters, Y sorts, the menu button shows options.
@@ -46,9 +55,7 @@ const isTabBar = (n: any) => Array.isArray(n?.props?.tabs) && 'activeTab' in n.p
 
 export function patchGamepadLibraryTab(): () => void {
 	let active = true;
-	let stopped = false;
 	let gamepad = false;
-	let timer: ReturnType<typeof setTimeout> | undefined;
 	let memo: any = null;
 	let original: ((props: any) => any) | null = null;
 	let Wrapped: ((props: any) => any) | null = null;
@@ -60,10 +67,11 @@ export function patchGamepadLibraryTab(): () => void {
 
 	const ui = (globalThis as any).SteamClient?.UI;
 	const setMode = (mode: number) => {
+		const entering = mode === GAMEPAD_UI && !gamepad;
 		gamepad = mode === GAMEPAD_UI;
+		// A new Big Picture visit: start over, even if the last visit slowed down.
+		if (entering) lookup.reset();
 	};
-	Promise.resolve(ui?.GetUIMode?.()).then(setMode, () => {});
-	const reg = ui?.RegisterForUIModeChanged?.(setMode);
 
 	const wrap = (tabs: (props: any) => any) =>
 		function FamilyLibraryTabs(props: any) {
@@ -109,22 +117,23 @@ export function patchGamepadLibraryTab(): () => void {
 		return true;
 	};
 
-	const tick = () => {
-		if (stopped) return;
-		try {
-			if (gamepad && scan()) return;
-		} catch (e) {
-			console.warn(LOG, 'Big Picture library tab patch failed; skipping the Family Library tab', e);
-			return;
-		}
-		timer = setTimeout(tick, POLL_MS);
-	};
-
-	tick();
+	const lookup = startLookup({
+		where: () => steamWindowPath(true),
+		wanted: isGamepadLibraryPath,
+		ready: () => gamepad,
+		scan,
+		pollMs: POLL_MS,
+		visitTries: VISIT_TRIES,
+		visit: VISIT,
+		fallback: FALLBACK,
+		onMissing: () => console.warn(LOG, 'Big Picture library tabs not found; the Family Library tab may be missing'),
+		onError: (e) => console.warn(LOG, 'Big Picture library tab patch failed; skipping the Family Library tab', e),
+	});
+	Promise.resolve(ui?.GetUIMode?.()).then(setMode, () => {});
+	const reg = ui?.RegisterForUIModeChanged?.(setMode);
 	return () => {
 		active = false;
-		stopped = true;
-		clearTimeout(timer);
+		lookup.stop();
 		reg?.unregister?.();
 		if (memo && memo.type === Wrapped) memo.type = original;
 	};
