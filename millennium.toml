@@ -1,7 +1,7 @@
 [plugin]
 id = "family-library-tools"
 name = "Family Library Tools"
-version = "1.0.1"
+version = "1.2.0"
 author = "Tinkerbell-prog"
 description = "Unofficial tools for Steam Families: copy counts in your library and the Store, filters for owners, multiplayer and new games, a random picker, install sizes and CSV export. Not affiliated with Valve."
 

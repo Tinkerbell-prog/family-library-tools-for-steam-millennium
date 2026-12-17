@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-17)
 
 Built on the shared core from family-library-tools-for-steam v1.2.0.
 
