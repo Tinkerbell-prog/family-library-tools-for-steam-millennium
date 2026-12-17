@@ -1,12 +1,12 @@
 // Copy counts for Steam's own family markers on store pages, answered for the store page script
-// (webkit/index.ts). Like the browser extension: they use the plugin's one in-memory library
+// (store-page.ts). Like the browser extension: they use the plugin's one in-memory library
 // (see background.ts) when it was loaded within the hour, by startup, the Family Library page or
 // an earlier store page. Otherwise it is loaded and shared again, so browsing the store loads it at
 // most once an hour, and pages asking at once share one load. Signed out, an expired login, not in a family or offline: the answer is null, and the
 // store page adds nothing.
-import { familyStatusFor, familyBadgeText, bundleBadge } from './core/index.js';
-import type { FamilyLibrary } from './core/family-api.js';
-import type { Session } from './steam-ui/session';
+import { familyStatusFor, familyBadgeText, bundleBadge } from '../core/index.js';
+import type { FamilyLibrary } from '../core/family-api.js';
+import type { Session } from './session';
 
 export const STORE_LIBRARY_MAX_AGE_MS = 60 * 60_000;
 const MAX_ITEMS = 50;

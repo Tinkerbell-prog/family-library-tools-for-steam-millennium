@@ -14,7 +14,7 @@ import { currentRequest, onRequest, openFamilyLibrary, PAGE_ROUTE } from './stea
 import { background, family, init, newCount } from './steam-ui/shared';
 import { findClientSession } from './steam-ui/session';
 import { PluginSettings } from './steam-ui/plugin-settings';
-import { createStoreStatus } from './store-status';
+import { createStoreStatus } from './steam-ui/store-status';
 
 // Copy counts on store pages, for the store page script. They share the background's library.
 const storeStatus = createStoreStatus({
@@ -24,7 +24,7 @@ const storeStatus = createStoreStatus({
 	remember: (steamid, lib) => background.remember(steamid, lib as any),
 });
 
-// Called by the store page script (webkit/index.ts) to fill in Steam's family markers. Millennium
+// Called by the store page script (frontend/steam-ui/store-page.ts, loaded by webkit/index.ts) to fill in Steam's family markers. Millennium
 // passes only plain values between them and garbles non-ASCII text, so the answers are
 // URL-encoded JSON strings.
 /** @ffi */

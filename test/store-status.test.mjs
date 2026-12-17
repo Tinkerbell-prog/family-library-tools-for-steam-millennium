@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStoreStatus, STORE_LIBRARY_MAX_AGE_MS } from '../frontend/store-status.ts';
+import { createStoreStatus, STORE_LIBRARY_MAX_AGE_MS } from '../frontend/steam-ui/store-status.ts';
 
 const SESSION = { steamid: '76561198000000001', token: 'tok' };
 const app = (appid, name, owners, extra = {}) => ({
