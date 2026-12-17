@@ -6,7 +6,7 @@
 // store page adds nothing.
 import { familyStatusFor, familyBadgeText, bundleBadge } from './core/index.js';
 import type { FamilyLibrary } from './core/family-api.js';
-import type { Session } from './session';
+import type { Session } from './steam-ui/session';
 
 export const STORE_LIBRARY_MAX_AGE_MS = 60 * 60_000;
 const MAX_ITEMS = 50;

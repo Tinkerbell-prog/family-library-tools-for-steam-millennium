@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadSizeCache, sizeCacheSaver, clearSizeCache, dropClearedSizes } from '../frontend/size-cache.ts';
+import { loadSizeCache, sizeCacheSaver, clearSizeCache, dropClearedSizes } from '../frontend/steam-ui/size-cache.ts';
 
 function memoryStore(initial = {}) {
   const data = { ...initial };

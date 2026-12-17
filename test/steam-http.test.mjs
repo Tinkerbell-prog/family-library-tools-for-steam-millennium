@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBackendAdapter } from '../frontend/steam-http.ts';
+import { createBackendAdapter } from '../frontend/steam-ui/steam-http.ts';
 import { ApiError } from '../frontend/core/index.js';
 
 const url = 'https://api.steampowered.com/IFamilyGroupsService/GetFamilyGroupForUser/v1/?access_token=SECRET';

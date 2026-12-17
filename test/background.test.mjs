@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBackground } from '../frontend/background.ts';
+import { createBackground } from '../frontend/steam-ui/background.ts';
 import { createSizeService, NotInFamilyError, RateLimitedError } from '../frontend/core/index.js';
 
 const tick = () => new Promise((r) => setImmediate(r));

@@ -3,7 +3,7 @@
 // Steam's menu is a MobX observer class, patched with patchObserverRender so the item is added on
 // every draw. If Steam's internals change, this logs a warning and does nothing.
 import { fakeRenderComponent, findModule, MenuItem } from 'millennium';
-import { openFamilyLibrary } from './navigation';
+import { openFamilyLibrary } from './steam-ui/navigation';
 import { patchObserverRender } from './observer-render';
 
 const ITEM_KEY = 'family-library-tools';

@@ -2,14 +2,14 @@
 // the library loaded at startup, so they only count as on when that is on too. The new games
 // count stands on its own.
 //
-// Saved through Millennium's plugin config (its config.json), not the client's localStorage:
+// Saved through the host's plugin config, not the client's localStorage:
 // localStorage reaches disk a few seconds late, so a change made just before quitting Steam
 // could be lost. The settings are read once when the plugin loads and kept in memory.
 
 export type Settings = { backgroundLibrary: boolean; backgroundSizes: boolean; newCount: boolean };
 export type SettingName = keyof Settings;
 
-/** Where settings are saved. The plugin passes one backed by Millennium's plugin config. */
+/** Where settings are saved. The plugin passes one backed by the host's plugin config. */
 export type SettingsIo = { load(): Promise<unknown>; save(value: Settings): Promise<void> };
 
 const OFF: Settings = { backgroundLibrary: false, backgroundSizes: false, newCount: false };

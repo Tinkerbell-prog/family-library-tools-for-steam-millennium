@@ -5,14 +5,24 @@
 // optional background loading and new games count settings.
 import { useEffect, useState } from 'react';
 import { definePlugin, DialogButton, Field, routerHook } from 'millennium';
-import { FamilyLibrary } from './FamilyLibrary';
-import { LogoMark } from './logo';
+import { FamilyLibrary } from './steam-ui/FamilyLibrary';
+import { LogoMark } from './steam-ui/logo';
 import { patchGameContextMenu } from './context-menu';
 import { patchLibrarySidebar } from './sidebar-entry';
 import { patchGamepadLibraryTab } from './gamepad-tab';
-import { currentRequest, onRequest, openFamilyLibrary, PAGE_ROUTE } from './navigation';
-import { background, init, newCount, storeStatus } from './shared';
-import { PluginSettings } from './plugin-settings';
+import { currentRequest, onRequest, openFamilyLibrary, PAGE_ROUTE } from './steam-ui/navigation';
+import { background, family, init, newCount } from './steam-ui/shared';
+import { findClientSession } from './steam-ui/session';
+import { PluginSettings } from './steam-ui/plugin-settings';
+import { createStoreStatus } from './store-status';
+
+// Copy counts on store pages, for the store page script. They share the background's library.
+const storeStatus = createStoreStatus({
+	findSession: async () => (await findClientSession()).session,
+	loadLibrary: (session) => family.loadLibrary(session) as Promise<any>,
+	recent: (steamid, maxAgeMs) => background.recent(steamid, maxAgeMs) as any,
+	remember: (steamid, lib) => background.remember(steamid, lib as any),
+});
 
 // Called by the store page script (webkit/index.ts) to fill in Steam's family markers. Millennium
 // passes only plain values between them and garbles non-ASCII text, so the answers are

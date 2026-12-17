@@ -142,12 +142,13 @@ npm run build       # builds and installs into your local Millennium plugins fol
 ## Project layout
 
 ```
-millennium.toml   Plugin manifest
-frontend/         The Family Library page, game menu item and Steam client glue (TypeScript, React)
-frontend/core/    Shared Steam logic, copied from the browser extension's repo. Do not edit here.
-backend/          Lua: Steam-only HTTP requests and the CSV export
-test/             Unit tests
-assets/           README screenshots
+millennium.toml    Plugin manifest
+frontend/          Plugin entry, game menu item, library button, Big Picture tab and Store glue (TypeScript, React)
+frontend/steam-ui/ The Family Library page, its dialogs and settings. Reaches Millennium only through frontend/host.ts.
+frontend/core/     Shared Steam logic, copied from the browser extension's repo. Do not edit here.
+backend/           Lua: Steam-only HTTP requests and the CSV export
+test/              Unit tests
+assets/            README screenshots
 ```
 
 `frontend/core/CORE_SOURCE.json` records which version and commit of the shared core this copy came from.

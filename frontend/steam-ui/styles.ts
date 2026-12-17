@@ -287,7 +287,7 @@ export const TIP_STYLES = `
 .flt-store-tip[hidden] { display:none; }
 `;
 
-// Styles for the panel in Millennium's plugin menu, which renders outside the page above.
+// Styles for the panel in the host's plugin menu, which renders outside the page above.
 // Setting rows keep the switch at the right end of the name. Steam's DialogButton takes its
 // padding from Steam's dialog containers, which this panel is not in; the class is repeated
 // so it outranks Steam's own button rule.

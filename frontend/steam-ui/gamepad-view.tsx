@@ -1,7 +1,7 @@
 // Pieces of the Family Library tab in Big Picture mode, laid out like Steam's own library tabs:
 // a grid of game tiles, with the filters, sorting and options in Steam's dialogs and menus.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { DialogCheckbox, Focusable, ModalPosition, showModal, type ShowModalResult } from 'millennium';
+import { DialogCheckbox, Focusable, ModalPosition, showModal, type ShowModalResult } from '../host';
 import { openLibraryApp } from './navigation';
 
 const ART = 'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps';
@@ -178,7 +178,7 @@ export function windowOf(target: EventTarget | null | undefined): Window | undef
 
 // Shows a Steam dialog while `open` is true, kept in step with the page's state. Closing it (B,
 // Done or a click outside) calls onClosed. `parent` is an element in the window the dialog belongs
-// to: without one Millennium looks for the desktop window, which fails in Big Picture.
+// to: without one the host may look for the desktop window, which fails in Big Picture.
 export function useSteamModal(open: boolean, render: Render, onClosed: () => void, parent: () => EventTarget | null | undefined) {
 	const handle = useRef<ShowModalResult | null>(null);
 	const live = useRef<Live>({

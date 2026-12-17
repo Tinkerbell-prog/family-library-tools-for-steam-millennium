@@ -7,8 +7,8 @@
 // The count starts from the later of two saved dates per family group: the "since your last
 // visit" date, and the newest date the page has shown. Before the first visit it only saves the
 // starting date, so nobody gets "400 new games".
-import { newSince, seenMark, NotInFamilyError } from './core/index.js';
-import type { FamilyApp } from './core/family-api.js';
+import { newSince, seenMark, NotInFamilyError } from '../core/index.js';
+import type { FamilyApp } from '../core/family-api.js';
 import type { Settings } from './settings';
 
 type Session = { steamid: string; token: string };

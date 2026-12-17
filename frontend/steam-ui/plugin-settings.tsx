@@ -1,7 +1,7 @@
-// The plugin's optional background features, shown in Millennium's plugin menu and, in Big
-// Picture, in a dialog opened with X from the Family Library tab.
+// The plugin's optional background features, shown in the host's plugin menu and, in Big
+// Picture, in a dialog opened from the Family Library page.
 import { useState } from 'react';
-import { ConfirmModal, Field, showModal, Toggle } from 'millennium';
+import { ConfirmModal, Field, HOST_TEXT, showModal, Toggle } from '../host';
 import { background, newCount } from './shared';
 import { windowOf } from './gamepad-view';
 import { getStoredSettings, setSetting, type SettingName } from './settings';
@@ -60,7 +60,7 @@ export const PluginSettings = () => {
 			/>
 			<SettingToggle
 				label="Count new family games"
-				description="As soon as Steam starts and every 6 hours after that, checks your family's game list and shows how many games joined since you last opened the page, on the Family Library button and the Big Picture tab. Opening the page clears the count."
+				description={`As soon as Steam starts and every 6 hours after that, checks your family's game list and shows how many games joined since you last opened the page, ${HOST_TEXT.countPlaces}. Opening the page clears the count.`}
 				value={settings.newCount}
 				onChange={toggle('newCount')}
 			/>
@@ -68,7 +68,7 @@ export const PluginSettings = () => {
 	);
 };
 
-// parent: an element in the window to open in. Without one Millennium looks for the desktop
+// parent: an element in the window to open in. Without one the host may look for the desktop
 // window, which fails in Big Picture. Steam's dialogs take the window itself.
 export function showSettingsDialog(parent?: EventTarget) {
 	showModal(

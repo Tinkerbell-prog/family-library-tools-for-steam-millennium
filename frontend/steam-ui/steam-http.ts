@@ -1,6 +1,6 @@
-// HTTP adapter for the shared core. Requests go through the Lua backend (backend/steam_http.lua),
-// which is not subject to the Steam client's CORS rules and only talks to Steam hosts.
-import { ApiError } from './core/index.js';
+// HTTP adapter for the shared core. Requests go through the host's backend, which is not
+// subject to the Steam client's CORS rules and only talks to Steam hosts.
+import { ApiError } from '../core/index.js';
 
 export type HttpAdapter = {
 	fetchJson: (url: string) => Promise<any>;
@@ -20,7 +20,7 @@ function pathOf(url: string): string {
 
 /**
  * Build the core's `{ fetchJson, fetchText }` on top of a backend GET.
- * `get` is injectable so the adapter can be tested without Millennium.
+ * `get` is injectable so the adapter can be tested without a host.
  */
 export function createBackendAdapter(get: SteamGet): HttpAdapter {
 	async function request(url: string): Promise<unknown> {
@@ -34,7 +34,7 @@ export function createBackendAdapter(get: SteamGet): HttpAdapter {
 	}
 
 	return {
-		// Millennium may already decode JSON-looking strings, so accept an object as-is.
+		// The host may already decode JSON-looking strings, so accept an object as-is.
 		fetchJson: async (url) => {
 			const body = await request(url);
 			return typeof body === 'string' ? JSON.parse(body) : body;

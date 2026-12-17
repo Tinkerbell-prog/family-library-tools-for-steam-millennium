@@ -6,9 +6,9 @@
 // button; the library container class that renders it (a MobX observer) is patched so every later
 // sidebar uses the wrapper from the start. If Steam's internals change, the sidebar is left alone.
 import { ErrorBoundary, DialogButton, findInReactTree, getReactRoot } from 'millennium';
-import { LogoMark } from './logo';
-import { NewCountBadge } from './count-badge';
-import { openFamilyLibrary } from './navigation';
+import { LogoMark } from './steam-ui/logo';
+import { NewCountBadge } from './steam-ui/count-badge';
+import { openFamilyLibrary } from './steam-ui/navigation';
 import { patchObserverRender } from './observer-render';
 import {
 	ENTRY_KEY,
@@ -18,7 +18,7 @@ import {
 	isSidebarComponent,
 } from './library-tree';
 import { isDesktopLibraryPath, startLookup, steamWindowPath, type RetryPlan } from './ui-lookup';
-import { SIDEBAR_STYLES } from './styles';
+import { SIDEBAR_STYLES } from './steam-ui/styles';
 
 const LOG = '[Family Library Tools]';
 // The desktop window's page address is checked every 300 ms, which is cheap. Each time a library

@@ -6,9 +6,9 @@
 // library view lists our tab; the view already on screen gets its type swapped for the same
 // wrapper. If Steam's internals change, the library is left alone.
 import { ErrorBoundary, findInReactTree, getReactRoot } from 'millennium';
-import { FamilyLibrary } from './FamilyLibrary';
-import { tabActions } from './navigation';
-import { NewCountBadge } from './count-badge';
+import { FamilyLibrary } from './steam-ui/FamilyLibrary';
+import { tabActions } from './steam-ui/navigation';
+import { NewCountBadge } from './steam-ui/count-badge';
 import { addLibraryTab, findFiber, isLibraryTabsComponent, TAB_ID } from './library-tree';
 import { isGamepadLibraryPath, startLookup, steamWindowPath, type RetryPlan } from './ui-lookup';
 

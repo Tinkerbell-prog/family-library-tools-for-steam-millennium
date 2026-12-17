@@ -10,7 +10,7 @@ const MarkShapes = () => (
 	</>
 );
 
-// The bare mark, for small sizes such as the Millennium plugin menu.
+// The bare mark, for small sizes such as the host's plugin menu.
 export const LogoMark = ({ size = 16 }: { size?: number }) => (
 	<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
 		<MarkShapes />

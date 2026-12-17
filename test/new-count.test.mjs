@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNewCount, countText, COUNT_TIMING } from '../frontend/new-count.ts';
+import { createNewCount, countText, COUNT_TIMING } from '../frontend/steam-ui/new-count.ts';
 import { NotInFamilyError } from '../frontend/core/index.js';
 
 const tick = () => new Promise((r) => setImmediate(r));

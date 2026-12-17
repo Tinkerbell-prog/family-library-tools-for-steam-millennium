@@ -1,5 +1,5 @@
 // Opens the Family Library page, optionally searching for one game (used by the game context menu).
-import { Navigation } from 'millennium';
+import { Navigation } from '../host';
 
 export const PAGE_ROUTE = '/family-library';
 

@@ -1,29 +1,21 @@
 // Services shared by the Family Library page and the background loader, for the whole
 // Steam session: one HTTP adapter, one family client and one size service, so every size
 // lookup goes through the same throttle.
-import { pluginConfig } from 'millennium';
-import { createFamilyClient, createSizeService, mapSharedApp } from './core/index.js';
+import { config, steamGet } from '../host';
+import { createFamilyClient, createSizeService, mapSharedApp } from '../core/index.js';
 import { createBackendAdapter } from './steam-http';
 import { findClientSession } from './session';
 import { loadSizeCache, sizeCacheSaver, clearSizeCache, dropClearedSizes } from './size-cache';
 import { createBackground } from './background';
 import { createNewCount } from './new-count';
-import { createStoreStatus } from './store-status';
 import { getSettings, loadSettings, type Settings } from './settings';
 
-// Millennium's plugin config: saved to disk right away, unlike the client's localStorage.
-// Called as get(key) / set(key, value), which use this plugin's own config. Millennium reads
-// set(plugin, key, value) as set(key, value), and its types only allow a string as the second
-// argument, so this wrapper types the form that actually works.
-const config = {
-	get: (key: string): Promise<unknown> => pluginConfig.get(key),
-	set: (key: string, value: unknown): Promise<void> =>
-		(pluginConfig.set as unknown as (key: string, value: unknown) => Promise<void>)(key, value),
-};
+// Saved through the host's plugin config, which reaches disk right away, unlike the client's
+// localStorage.
 const SETTINGS_KEY = 'settings';
 const SIZES_CLEARED_KEY = 'sizesClearedAt';
 
-export const http = createBackendAdapter((url) => backend.steam_get(url));
+export const http = createBackendAdapter(steamGet);
 export const family = createFamilyClient(http);
 
 let sizesClearedAt = 0;
@@ -132,12 +124,4 @@ export const newCount = createNewCount({
 	readCountFrom,
 	startCounting: writeLastVisit,
 	settings: () => getSettings(),
-});
-
-// Copy counts on store pages, for the store page script. They share the background's library.
-export const storeStatus = createStoreStatus({
-	findSession: async () => (await findClientSession()).session,
-	loadLibrary: (session) => family.loadLibrary(session) as Promise<any>,
-	recent: (steamid, maxAgeMs) => background.recent(steamid, maxAgeMs) as any,
-	remember: (steamid, lib) => background.remember(steamid, lib as any),
 });

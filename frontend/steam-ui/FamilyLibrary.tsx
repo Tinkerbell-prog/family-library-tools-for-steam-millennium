@@ -1,5 +1,5 @@
 // The Family Library window: copy counts, filters, owner checklist, random picker, sizes and CSV.
-// UI and Steam-client glue only. All Steam logic lives in ./core, shared with the browser extension.
+// UI and Steam-client glue only. All Steam logic lives in ../core, shared with the browser extension.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
 	DialogButton,
@@ -14,25 +14,28 @@ import {
 	Spinner,
 	TextField,
 	type TextFieldProps,
-} from 'millennium';
+	HOST_TEXT,
+	PLUGIN_VERSION,
+	saveCsv,
+} from '../host';
 import {
 	parseLoginValue,
 	ApiError, RateLimitedError, NotInFamilyError,
 	filterApps, sortApps, copySummary, ownerCounts, pickRandomApp, toCsv, formatSize, sizePrefetchOrder,
 	isNew, hasPlayed, byAvailability, needsCategories, multiplayerCandidates, newSince, seenMark,
-} from './core/index.js';
+} from '../core/index.js';
 import { findClientSession, type Session } from './session';
 import { background, clearSavedSizes, family, newCount as newGamesCount, readLastVisit, sizes, writeLastOpened, writeLastVisit } from './shared';
 import { getSettings } from './settings';
 import { openExternal, openFolder, openStorePage, runGame } from './steam-links';
-import { PLUGIN_VERSION, SUPPORT_TEXT, SUPPORT_URL } from './config';
+import { SUPPORT_TEXT, SUPPORT_URL } from './support';
 import { MENU_STYLES, STYLES, TIP_STYLES } from './styles';
 import { LogoTile } from './logo';
 import { CheckRow, FilterBlock, RadioRow, SteamDialog, Tile, useSteamModal } from './gamepad-view';
 import { tabActions } from './navigation';
 import { showSettingsDialog } from './plugin-settings';
 
-type FamilyApp = import('./core/family-api.js').FamilyApp;
+type FamilyApp = import('../core/family-api.js').FamilyApp;
 type FamilyLibraryData = {
 	groupName: string;
 	groupId: string;
@@ -673,7 +676,7 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 		if (!lib) return;
 		setExportMsg('Saving...');
 		try {
-			const r = (await backend.save_csv(toCsv(lib.apps, sizes().known, { excluded }))) as { ok?: boolean; path?: string; folder?: string; error?: string };
+			const r = await saveCsv(toCsv(lib.apps, sizes().known, { excluded }));
 			if (r?.ok && r.path) {
 				setExportMsg(`Saved to ${r.path}`);
 				if (r.folder) openFolder(r.folder);
@@ -1126,8 +1129,8 @@ export function FamilyLibrary({ initialQuery = '', embedded = false }: { initial
 									</>
 								) : (
 									<>
-										Want this page to open instantly? Turn on <b>Load my family library when Steam starts</b> under
-										Family Library Tools in the Millennium plugin menu.
+										Want this page to open instantly? Turn on <b>Load my family library when Steam starts</b>{' '}
+										{HOST_TEXT.settingsPlace}.
 									</>
 								)}
 							</p>

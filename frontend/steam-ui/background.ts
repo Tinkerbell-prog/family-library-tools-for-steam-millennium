@@ -13,7 +13,7 @@
 // it instead of loading their own. It is never written to disk.
 //
 // The plugin's frontend stays loaded for the whole Steam session, so this is a plain loop.
-import { sizePrefetchOrder, RateLimitedError, NotInFamilyError } from './core/index.js';
+import { sizePrefetchOrder, RateLimitedError, NotInFamilyError } from '../core/index.js';
 import type { Settings } from './settings';
 
 type Session = { steamid: string; token: string };
