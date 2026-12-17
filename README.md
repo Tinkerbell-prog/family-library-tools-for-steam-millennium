@@ -28,7 +28,15 @@ games you own enough copies of.
 
 ![The Family Library page in the Steam client, showing games with their copy counts, owners and install sizes, next to the copy and owner filters](assets/family-library.png)
 
-![The Family Library tab in Big Picture mode, showing family games as tiles with their copy counts, and controller hints for filtering, sorting and options](assets/big-picture.jpg)
+
+![The Family Library tab in Big Picture mode, showing family games as tiles with their copy counts, and controller hints for filtering, sorting and options](assets/big-picture-library.png)
+
+
+![A Steam store page in the client, where the family banner shows how many copies the family has and who owns them](assets/store.png)
+
+
+![A Steam store page in Big Picture, where the family banners shows how many copies the family has and who owns them](assets/big-picture-store.png)
+
 
 The same tools are available as a [browser extension](https://github.com/tinkerbell-prog/family-library-tools-for-steam)
 for Chrome, Brave, Edge and Firefox. Both are built on the same shared code.
@@ -90,8 +98,9 @@ login never leaves Steam's own domains.
   the web requests (the client's web context blocks them otherwise) and saves the CSV file.
 - The **Family Library** button in the library sidebar, the Big Picture library tab and the
   **Show in Family Library** menu item are added to Steam's own library, which relies on Steam's
-  internal code. If a Steam update changes the library, that entry is skipped (the rest of Steam is untouched) and
-  the page is still available from the Millennium plugin menu.
+  internal code. To find it, the plugin checks which page Steam's window shows and only looks
+  while a library page is open. If a Steam update changes the library, that entry is skipped (the
+  rest of Steam is untouched) and the page is still available from the Millennium plugin menu.
 - The store copy counts rely on the markup of Steam's store pages. If Steam changes it, nothing is
   added and the page is left as it is. Steam doesn't list DLC in the family library, so DLC isn't counted.
   In Big Picture, a bundle that lists only some of its items counts the ones it lists.
@@ -142,7 +151,7 @@ frontend/         The Family Library page, game menu item and Steam client glue 
 frontend/core/    Shared Steam logic, copied from the browser extension's repo. Do not edit here.
 backend/          Lua: Steam-only HTTP requests and the CSV export
 test/             Unit tests
-assets/           README screenshot
+assets/           README screenshots
 ```
 
 `frontend/core/CORE_SOURCE.json` records which version and commit of the shared core this copy came from.

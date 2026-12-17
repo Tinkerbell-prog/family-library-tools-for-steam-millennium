@@ -24,6 +24,8 @@ Built on the shared core from family-library-tools-for-steam v1.2.0.
 - CSV export adds the date added, your playtime, and whether each game can be borrowed.
 - In Big Picture mode, the filter dialog has the new Players, Availability and Play state blocks,
   and game tiles show the New tag, latest copy date, playtime and reason.
+- The **Family Library** button and the Big Picture tab now look for Steam's library only while a
+  library page is open, so a Steam update that moves the library can't slow Steam down.
 
 ## 1.0.1 (2026-12-14)
 
