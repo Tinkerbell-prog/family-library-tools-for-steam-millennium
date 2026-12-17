@@ -28,15 +28,11 @@ games you own enough copies of.
 
 ![The Family Library page in the Steam client, showing games with their copy counts, owners and install sizes, next to the copy and owner filters](assets/family-library.png)
 
-
 ![The Family Library tab in Big Picture mode, showing family games as tiles with their copy counts, and controller hints for filtering, sorting and options](assets/big-picture-library.png)
-
 
 ![A Steam store page in the client, where the family banner shows how many copies the family has and who owns them](assets/store.png)
 
-
-![A Steam store page in Big Picture, where the family banners shows how many copies the family has and who owns them](assets/big-picture-store.png)
-
+![A Steam store page in Big Picture, where a bar under each purchase option shows how many copies the family has and who owns them](assets/big-picture-store.png)
 
 The same tools are available as a [browser extension](https://github.com/tinkerbell-prog/family-library-tools-for-steam)
 for Chrome, Brave, Edge and Firefox. Both are built on the same shared code.
