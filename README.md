@@ -10,7 +10,9 @@ games you own enough copies of.
 - **See how many copies you have.** Every game in your family library shows how many members own
   it, so the ones with enough copies for your group stand out.
 - **Narrow it down.** Show only games with enough copies for everyone playing, search by name,
-  stick to games owned by certain family members, or find the ones you've never played.
+  stick to games owned by certain family members, or find the ones you've never played. In Big
+  Picture, Steam Deck compatibility, play state and players follow Steam's own library filters,
+  so they stay the same on every library tab.
 - **Find something to play together.** Filter to multiplayer or co-op games, or to games where one
   copy is enough (split screen or Remote Play Together).
 - **See what's new.** Recently added games are tagged, and the page tells you which games joined
@@ -65,13 +67,14 @@ login never leaves Steam's own domains.
 - **Your session:** the plugin reads your SteamID from the Steam client, and your access token from
   the `steamLoginSecure` cookie the client's built-in Store is signed in with. It is kept in memory
   only, never saved and never logged.
-- **Where requests go:** `api.steampowered.com` (your family group, shared games and owners),
+- **Where requests go:** `api.steampowered.com` (your family group, shared games and owners, and Steam Deck ratings),
   `store.steampowered.com` (install sizes and store categories, such as multiplayer) and `steamcommunity.com` (members' display names).
   The plugin's backend refuses any other address.
 - **What is stored:** listed install sizes and store categories per app ID, in the Steam client's local storage, for up
   to 30 days. Sizes are public store data and nothing about your account is saved, but the list of
   games does reflect your family's library. **Clear saved sizes** on the Family Library page
-  deletes them.
+  deletes them. Once you use the Steam Deck filter in Big Picture, each game's Deck rating is saved the same way
+  for up to 7 days.
 - **Settings:** the three background options, the time you last cleared saved sizes, and for "since
   your last visit" and the new games count two dates per family group (the newest date Steam gave
   a family game when you last looked, never a list of games) are saved in Millennium's own config file.
