@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getSettings, getStoredSettings, loadSettings, setSetting } from '../frontend/steam-ui/settings.ts';
+import { getSettings, getStoredSettings, loadSettings, onSettingsChange, setSetting } from '../frontend/steam-ui/settings.ts';
 
-const OFF = { backgroundLibrary: false, backgroundSizes: false, newCount: false };
+const OFF = { backgroundLibrary: false, backgroundSizes: false, newCount: false, listLayout: false };
 
 function memoryIo(initial) {
   const io = { value: initial, saves: 0, load: async () => io.value, save: async (v) => { io.saves++; io.value = v; } };
@@ -19,8 +19,8 @@ test('everything is off by default, and with a missing or broken saved value', a
 });
 
 test('loads saved settings', async () => {
-  await loadSettings(memoryIo({ backgroundLibrary: true, backgroundSizes: true, newCount: true }));
-  assert.deepEqual(getSettings(), { backgroundLibrary: true, backgroundSizes: true, newCount: true });
+  await loadSettings(memoryIo({ backgroundLibrary: true, backgroundSizes: true, newCount: true, listLayout: true }));
+  assert.deepEqual(getSettings(), { backgroundLibrary: true, backgroundSizes: true, newCount: true, listLayout: true });
 });
 
 test('saves each change, and sizes only count as on with the library option', async () => {
@@ -45,4 +45,16 @@ test('the new games count is on its own, without the library option', async () =
   await loadSettings(memoryIo(undefined));
   await setSetting('newCount', true);
   assert.deepEqual(getSettings(), { ...OFF, newCount: true });
+});
+
+test('the list layout is on its own, and an open page hears about changes', async () => {
+  await loadSettings(memoryIo(undefined));
+  let heard = 0;
+  const off = onSettingsChange(() => heard++);
+  await setSetting('listLayout', true);
+  assert.deepEqual(getSettings(), { ...OFF, listLayout: true });
+  assert.equal(heard, 1);
+  off();
+  await setSetting('listLayout', false);
+  assert.equal(heard, 1);
 });

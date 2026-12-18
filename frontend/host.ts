@@ -53,6 +53,8 @@ export type { DialogButtonProps, ShowModalResult, TextFieldProps } from 'millenn
 export const HOST_TEXT = {
 	/** Where the settings live, after "Turn on <setting>". */
 	settingsPlace: 'under Family Library Tools in the Millennium plugin menu',
+	/** The controller interface the page adapts to. */
+	gamepadMode: 'Big Picture',
 	/** Where the new games count shows. */
 	countPlaces: 'on the Family Library button and the Big Picture tab',
 };
