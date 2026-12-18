@@ -12,12 +12,13 @@ import { patchLibrarySidebar } from './sidebar-entry';
 import { startLibraryTab } from './steam-ui/library-tab';
 import { currentRequest, onRequest, openFamilyLibrary, PAGE_ROUTE } from './steam-ui/navigation';
 import { background, family, init, newCount } from './steam-ui/shared';
-import { findClientSession } from './steam-ui/session';
+import { clientSteamId, findClientSession } from './steam-ui/session';
 import { PluginSettings } from './steam-ui/plugin-settings';
 import { createStoreStatus } from './steam-ui/store-status';
 
 // Copy counts on store pages, for the store page script. They share the background's library.
 const storeStatus = createStoreStatus({
+	steamId: clientSteamId,
 	findSession: async () => (await findClientSession()).session,
 	loadLibrary: (session) => family.loadLibrary(session) as Promise<any>,
 	recent: (steamid, maxAgeMs) => background.recent(steamid, maxAgeMs) as any,

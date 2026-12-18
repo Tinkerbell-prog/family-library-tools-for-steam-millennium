@@ -19,13 +19,14 @@ const LIB = {
 function setup({ session = SESSION, loadLibrary } = {}) {
   let t = 0;
   let held = null;
-  const calls = { load: 0 };
+  const calls = { load: 0, session: 0 };
   const shared = {
     recent: (steamid, maxAgeMs) => (held && held.steamid === steamid && t - held.at < maxAgeMs ? held.lib : null),
     remember: (steamid, lib) => { held = { steamid, lib, at: t }; },
   };
   const status = createStoreStatus({
-    findSession: async () => session,
+    steamId: () => session?.steamid ?? null,
+    findSession: async () => { calls.session++; return session; },
     loadLibrary: loadLibrary ?? (async () => { calls.load++; return LIB; }),
     ...shared,
   });
@@ -73,6 +74,17 @@ test('uses a library the plugin already loaded within the hour, and shares the o
   await status.familyStatus('10');
   assert.equal(calls.load, 1);
   assert.equal(shared.recent(SESSION.steamid, 1), LIB, 'the new load is shared');
+});
+
+test('the login cookie is read only when the library has to load', async () => {
+  const { status, calls, shared } = setup();
+  shared.remember(SESSION.steamid, LIB);
+  await status.familyStatus('10');
+  await status.bundleStatus([{ appid: '10' }, { appid: '20' }]);
+  assert.equal(calls.session, 0, 'the shared library is found by SteamID alone');
+  const fresh = setup();
+  await Promise.all([fresh.status.familyStatus('10'), fresh.status.familyStatus('20')]);
+  assert.equal(fresh.calls.session, 1, 'pages asking at once share one cookie read');
 });
 
 test('a library for another account is not used', async () => {
