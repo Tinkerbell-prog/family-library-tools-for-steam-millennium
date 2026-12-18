@@ -74,23 +74,29 @@ export const HOST_TEXT = {
 
 export type Cookie = { name: string; value: string; domain?: string };
 
+// Only used to find the login cookie (steam-ui/session.ts).
+const LOGIN_COOKIE = 'steamLoginSecure';
+
 /**
  * The client's cookies for these hosts, read from its own cookie store through the Chrome
  * DevTools Protocol. Empty when they can't be read. Never throws.
  */
 export async function readCookies(domains: string[]): Promise<Cookie[]> {
 	const cdp = ChromeDevToolsProtocol as any;
-	const attempts: Array<() => Promise<any>> = [
-		() => cdp.send('Storage.getCookies', {}),
-		() => cdp.send('Network.getCookies', { urls: domains.map((d) => `https://${d}/`) }),
-	];
-	for (const attempt of attempts) {
-		try {
-			const r = await attempt();
-			if (Array.isArray(r?.cookies)) return r.cookies as Cookie[];
-		} catch (_) {
-			/* try the next method */
-		}
+	const forDomains = (cookies: Cookie[]) => cookies.filter((c) => domains.includes((c.domain || '').replace(/^\./, '')));
+	// First only these hosts' cookies. The whole cookie store is read only if that fails or lacks
+	// the login cookie, and then only these hosts' cookies are kept.
+	try {
+		const r = await cdp.send('Network.getCookies', { urls: domains.map((d) => `https://${d}/`) });
+		if (Array.isArray(r?.cookies) && r.cookies.some((c: Cookie) => c.name === LOGIN_COOKIE)) return forDomains(r.cookies);
+	} catch (_) {
+		/* try the whole store */
+	}
+	try {
+		const r = await cdp.send('Storage.getCookies', {});
+		if (Array.isArray(r?.cookies)) return forDomains(r.cookies);
+	} catch (_) {
+		/* nothing to read */
 	}
 	return [];
 }
