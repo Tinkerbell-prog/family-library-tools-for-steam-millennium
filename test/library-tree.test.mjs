@@ -9,7 +9,7 @@ import {
   isLibraryTabsComponent,
   isSidebarComponent,
   TAB_ID,
-} from '../frontend/library-tree.ts';
+} from '../frontend/steam-ui/library-tree.ts';
 
 class SearchBox {
   FocusOnSearch() {}

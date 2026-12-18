@@ -1,14 +1,17 @@
-// Adds a "Family Library" tab to the library in Big Picture mode, after Steam's own tabs, with
-// the new games count beside its title when that setting is on.
+// Adds a "Family Library" tab to the library in Big Picture mode (Game Mode on Decky), after
+// Steam's own tabs, with the new games count beside its title when that setting is on. The tab is
+// a setting: once it is first turned on, the patch below stays in place and the tab shows while the
+// setting is on. Changing the setting redraws the library tabs on screen, so it shows or goes at once.
 //
 // Big Picture's library tabs come from a memoized component that isn't exported, so it is found
 // at runtime in the React tree while Big Picture is open. Its memo is patched so every later
 // library view lists our tab; the view already on screen gets its type swapped for the same
 // wrapper. If Steam's internals change, the library is left alone.
-import { ErrorBoundary, findInReactTree, getReactRoot } from 'millennium';
-import { FamilyLibrary } from './steam-ui/FamilyLibrary';
-import { tabActions } from './steam-ui/navigation';
-import { NewCountBadge } from './steam-ui/count-badge';
+import { ErrorBoundary, findInReactTree, getReactRoot } from '../host';
+import { FamilyLibrary } from './FamilyLibrary';
+import { tabActions } from './navigation';
+import { NewCountBadge } from './count-badge';
+import { getSettings, onSettingsChange } from './settings';
 import { addLibraryTab, findFiber, isLibraryTabsComponent, TAB_ID } from './library-tree';
 import { isGamepadLibraryPath, startLookup, steamWindowPath, type RetryPlan } from './ui-lookup';
 
@@ -53,7 +56,31 @@ const renderTabAddon = () => (
 
 const isTabBar = (n: any) => Array.isArray(n?.props?.tabs) && 'activeTab' in n.props;
 
-export function patchGamepadLibraryTab(): () => void {
+// Redraws a library tabs view. It shares a state setter for its filter dialog through a context.
+// While no dialog is open, that state is null or undefined; switching between the two redraws the
+// view and leaves the dialog closed. (Setting the same value again would be skipped by React.)
+function redraw(fiber: any) {
+	const setFilterDialog = fiber?.child?.memoizedProps?.value;
+	if (typeof setFilterDialog !== 'function') return;
+	let current: unknown = null;
+	for (let hook = fiber.memoizedState; hook; hook = hook.next) {
+		if (hook.queue?.dispatch === setFilterDialog) {
+			current = hook.memoizedState;
+			break;
+		}
+	}
+	// A dialog is open: the view redraws when it closes.
+	if (current != null) return;
+	setFilterDialog(current === null ? undefined : null);
+}
+
+function reactRoot(): any {
+	const container = document.getElementById('root');
+	const host = container && getReactRoot(container);
+	return host?.stateNode?.current ?? host;
+}
+
+function patchGamepadLibraryTab(): { stop: () => void; refresh: () => void } {
 	let active = true;
 	let gamepad = false;
 	let memo: any = null;
@@ -77,7 +104,7 @@ export function patchGamepadLibraryTab(): () => void {
 		function FamilyLibraryTabs(props: any) {
 			// Steam's library tabs render here, so their hooks belong to this component.
 			const ret = tabs(props);
-			if (!active || !ret) return ret;
+			if (!active || !ret || !getSettings().libraryTab) return ret;
 			try {
 				const bar = findInReactTree(ret, isTabBar);
 				const tab = { id: TAB_ID, title: 'Family Library', bTitleAlreadyLocalized: true, content: <TabContent />, footer: HEADER_BUTTONS, renderTabAddon };
@@ -92,9 +119,7 @@ export function patchGamepadLibraryTab(): () => void {
 
 	// Looks for the library tabs on screen. Returns true once they are patched.
 	const scan = (): boolean => {
-		const container = document.getElementById('root');
-		const host = container && getReactRoot(container);
-		const root = host?.stateNode?.current ?? host;
+		const root = reactRoot();
 		if (!root) return false;
 		const fiber = findFiber(
 			root,
@@ -110,10 +135,7 @@ export function patchGamepadLibraryTab(): () => void {
 		// The view on screen: React keeps reusing this fiber, now with our wrapper as its type.
 		fiber.type = Wrapped;
 		if (fiber.alternate) fiber.alternate.type = Wrapped;
-		// Redraw it. The view shares a state setter for its filter dialog through a context; setting
-		// it to null redraws the view and leaves the dialog closed.
-		const setFilterDialog = fiber.child?.memoizedProps?.value;
-		if (typeof setFilterDialog === 'function') setFilterDialog(null);
+		redraw(fiber);
 		return true;
 	};
 
@@ -131,10 +153,38 @@ export function patchGamepadLibraryTab(): () => void {
 	});
 	Promise.resolve(ui?.GetUIMode?.()).then(setMode, () => {});
 	const reg = ui?.RegisterForUIModeChanged?.(setMode);
+	return {
+		stop() {
+			active = false;
+			lookup.stop();
+			reg?.unregister?.();
+			if (memo && memo.type === Wrapped) memo.type = original;
+		},
+		// Redraws the library tabs on screen, if they are, to add or remove the tab.
+		refresh() {
+			if (!Wrapped) return;
+			try {
+				const root = reactRoot();
+				redraw(root && findFiber(root, (f) => f.type === Wrapped));
+			} catch (e) {
+				warnOnce(LOG, 'Could not redraw the Big Picture library tabs', e);
+			}
+		},
+	};
+}
+
+/** Shows the tab while its setting is on. Call once settings are loaded. Returns the stop. */
+export function startLibraryTab(): () => void {
+	let patch: ReturnType<typeof patchGamepadLibraryTab> | null = null;
+	const apply = () => {
+		if (!patch && getSettings().libraryTab) patch = patchGamepadLibraryTab();
+		else patch?.refresh();
+	};
+	apply();
+	const off = onSettingsChange(apply);
 	return () => {
-		active = false;
-		lookup.stop();
-		reg?.unregister?.();
-		if (memo && memo.type === Wrapped) memo.type = original;
+		off();
+		patch?.stop();
+		patch = null;
 	};
 }

@@ -11,9 +11,14 @@ import {
 	DialogButtonPrimary,
 	DialogCheckbox,
 	Dropdown,
+	ErrorBoundary,
+	fakeRenderComponent,
 	Field,
+	findInReactTree,
+	findModule,
 	Focusable,
 	focusRingClasses,
+	getReactRoot,
 	Menu,
 	MenuItem,
 	ModalPosition,
@@ -26,6 +31,7 @@ import {
 	Toggle,
 } from 'millennium';
 import { PLUGIN_VERSION } from './config';
+import type { SettingDefaults } from './steam-ui/settings';
 
 export {
 	ConfirmModal,
@@ -33,9 +39,14 @@ export {
 	DialogButtonPrimary,
 	DialogCheckbox,
 	Dropdown,
+	ErrorBoundary,
+	fakeRenderComponent,
 	Field,
+	findInReactTree,
+	findModule,
 	Focusable,
 	focusRingClasses,
+	getReactRoot,
 	Menu,
 	MenuItem,
 	ModalPosition,
@@ -99,3 +110,9 @@ export const config = {
 	set: (key: string, value: unknown): Promise<void> =>
 		(pluginConfig.set as unknown as (key: string, value: unknown) => Promise<void>)(key, value),
 };
+
+/** Searches inside Steam's modules, not just their exports. Millennium has no such search. */
+export const findVar: ((filter: (value: any) => boolean) => any) | undefined = undefined;
+
+/** The Big Picture library tab starts on, and nothing rules it out. */
+export const libraryTabHost = async (): Promise<SettingDefaults> => ({ libraryTab: true });

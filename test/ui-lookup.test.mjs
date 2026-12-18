@@ -1,6 +1,6 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { isDesktopLibraryPath, isGamepadLibraryPath, retryDelay, startLookup, steamWindowPath } from '../frontend/ui-lookup.ts';
+import { isDesktopLibraryPath, isGamepadLibraryPath, retryDelay, startLookup, steamWindowPath } from '../frontend/steam-ui/ui-lookup.ts';
 
 const VISIT = { fastMs: 300, fastTries: 10, maxMs: 2000, slowAfter: Infinity, slowMs: 0 };
 const FALLBACK = { fastMs: 300, fastTries: 3, maxMs: 1000, slowAfter: 10, slowMs: 30000 };

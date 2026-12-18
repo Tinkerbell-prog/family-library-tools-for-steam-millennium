@@ -9,15 +9,15 @@ import { ErrorBoundary, DialogButton, findInReactTree, getReactRoot } from 'mill
 import { LogoMark } from './steam-ui/logo';
 import { NewCountBadge } from './steam-ui/count-badge';
 import { openFamilyLibrary } from './steam-ui/navigation';
-import { patchObserverRender } from './observer-render';
+import { patchObserverRender } from './steam-ui/observer-render';
 import {
 	ENTRY_KEY,
 	findAncestorInstance,
 	findFiber,
 	insertAfterSearch,
 	isSidebarComponent,
-} from './library-tree';
-import { isDesktopLibraryPath, startLookup, steamWindowPath, type RetryPlan } from './ui-lookup';
+} from './steam-ui/library-tree';
+import { isDesktopLibraryPath, startLookup, steamWindowPath, type RetryPlan } from './steam-ui/ui-lookup';
 import { SIDEBAR_STYLES } from './steam-ui/styles';
 
 const LOG = '[Family Library Tools]';

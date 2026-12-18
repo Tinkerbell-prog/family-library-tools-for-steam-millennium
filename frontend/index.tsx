@@ -1,15 +1,15 @@
 // Family Library Tools for Steam: Millennium plugin entry.
 // Adds a Family Library page to the Steam window, a "Show in Family Library" item in the game
-// right-click menu, a Family Library button under the library's search box, a Family Library tab
-// in Big Picture's library, and a panel in Millennium's plugin menu that opens the page and holds the
+// menu, a Family Library button under the library's search box, a Family Library tab in Big
+// Picture's library (a setting, on unless turned off), and a panel in Millennium's plugin menu that opens the page and holds the
 // optional background loading and new games count settings.
 import { useEffect, useState } from 'react';
 import { definePlugin, DialogButton, Field, routerHook } from 'millennium';
 import { FamilyLibrary } from './steam-ui/FamilyLibrary';
 import { LogoMark } from './steam-ui/logo';
-import { patchGameContextMenu } from './context-menu';
+import { patchGameContextMenu } from './steam-ui/game-menu';
 import { patchLibrarySidebar } from './sidebar-entry';
-import { patchGamepadLibraryTab } from './gamepad-tab';
+import { startLibraryTab } from './steam-ui/library-tab';
 import { currentRequest, onRequest, openFamilyLibrary, PAGE_ROUTE } from './steam-ui/navigation';
 import { background, family, init, newCount } from './steam-ui/shared';
 import { findClientSession } from './steam-ui/session';
@@ -69,10 +69,13 @@ export default definePlugin(() => {
 	routerHook.addRoute(PAGE_ROUTE, FamilyLibraryPage, { exact: true });
 	const unpatchMenu = patchGameContextMenu();
 	const unpatchSidebar = patchLibrarySidebar();
-	const unpatchTab = patchGamepadLibraryTab();
+	// The tab follows its setting, so it starts once settings are loaded.
+	let dismounted = false;
+	let stopTab: (() => void) | null = null;
 	init().then(() => {
 		background.startup();
 		newCount.startup();
+		if (!dismounted) stopTab = startLibraryTab();
 	});
 
 	return {
@@ -84,7 +87,8 @@ export default definePlugin(() => {
 			newCount.dispose();
 			unpatchMenu();
 			unpatchSidebar();
-			unpatchTab();
+			dismounted = true;
+			stopTab?.();
 			routerHook.removeRoute(PAGE_ROUTE);
 		},
 	};
