@@ -4,12 +4,14 @@ local root = arg[1] or "."
 package.path = root .. "/backend/?.lua;" .. package.path
 
 local calls = {}
+-- Canned answers by URL, for redirect and size tests; anything else answers 200 "ok".
+local answers = {}
 package.preload["http"] = function()
     return {
         get = function(url, opts)
             calls[#calls + 1] = { url = url, opts = opts }
             if url:find("fail") then return nil, "timed out" end
-            return { status = 200, body = "ok", headers = {} }
+            return answers[url] or { status = 200, body = "ok", headers = {} }
         end,
     }
 end
@@ -57,12 +59,38 @@ local r = steam_get(nil)
 check("blocks nil", r.status == 0)
 check("blocked URLs never reach http.get", #calls == n_before)
 
--- redirects: never for the token-bearing API host
+-- redirects: followed here, one checked hop at a time, never for the token-bearing API host
 calls = {}
-steam_get("https://api.steampowered.com/x?access_token=t")
-check("api host does not follow redirects", calls[1].opts.follow_redirects == false)
-steam_get("https://steamcommunity.com/profiles/1/?xml=1")
-check("community host follows redirects", calls[2].opts.follow_redirects == true)
+local moved = function(to) return { status = 302, body = "", headers = { Location = to } } end
+answers["https://api.steampowered.com/x?access_token=t"] = moved("https://api.steampowered.com/y")
+local a = steam_get("https://api.steampowered.com/x?access_token=t")
+check("api host does not follow redirects", a.status == 302 and #calls == 1 and calls[1].opts.follow_redirects == false)
+
+calls = {}
+answers["https://steamcommunity.com/profiles/1/?xml=1"] = moved("https://steamcommunity.com/id/name/?xml=1")
+local c = steam_get("https://steamcommunity.com/profiles/1/?xml=1")
+check("community redirect is followed", c.status == 200 and #calls == 2 and calls[2].url == "https://steamcommunity.com/id/name/?xml=1")
+check("http module never follows on its own", calls[1].opts.follow_redirects == false and calls[2].opts.follow_redirects == false)
+
+calls = {}
+answers["https://store.steampowered.com/a"] = { status = 301, body = "", headers = { ["location"] = "/b" } }
+check("a path redirect stays on the same host", steam_get("https://store.steampowered.com/a").status == 200 and calls[2].url == "https://store.steampowered.com/b")
+
+for _, to in ipairs({ "https://evil.example/x", "http://store.steampowered.com/x", "//evil.example/x", "https://api.steampowered.com/x" }) do
+    calls = {}
+    answers["https://store.steampowered.com/r"] = moved(to)
+    local b = steam_get("https://store.steampowered.com/r")
+    check("redirect to " .. to .. " is blocked", b.status == 0 and #calls == 1)
+end
+
+calls = {}
+answers["https://store.steampowered.com/loop"] = moved("https://store.steampowered.com/loop")
+check("redirect loops stop", steam_get("https://store.steampowered.com/loop").error == "Too many redirects." and #calls == 6)
+
+-- size cap
+answers["https://store.steampowered.com/big"] = { status = 200, body = string.rep("x", 32 * 1024 * 1024 + 1), headers = {} }
+check("oversized answers are refused", steam_get("https://store.steampowered.com/big").status == 0)
+answers["https://store.steampowered.com/big"] = nil
 
 -- network failure
 local f = steam_get("https://store.steampowered.com/fail")
